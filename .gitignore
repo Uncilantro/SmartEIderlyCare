@@ -1,0 +1,17 @@
+node_modules/
+oh_modules/
+.hvigor/
+.idea/
+.local/
+local.properties
+**/build/
+web/database/zhiyi.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.p12
+*.p7b
+*.cer
+*.keystore
+.env
+.env.*
+!.env.example
