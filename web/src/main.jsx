@@ -1,123 +1,155 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import {
-  House, Heartbeat, WarningCircle, UsersThree, Watch, ChartLineUp, GearSix, Bell,
-  MagnifyingGlass, Plus, CaretDown, ArrowRight, CheckCircle, Clock, ShieldCheck,
-  DownloadSimple, X, Waveform, Thermometer, Drop, TrendUp, CalendarBlank,
-  Info, ArrowClockwise, UserCircle, List, SpeakerHigh, WifiHigh,
-  BatteryHigh, PencilSimple, CaretLeft, CaretRight, FileText, Funnel,
-} from '@phosphor-icons/react';
-import { seed, nav, fmt, getName, latestFor, assess } from './data.js';
+import { Heartbeat, SquaresFour, UsersThree, IdentificationCard, ChartLineUp, ClipboardText, SignOut, ArrowClockwise, Plus, MagnifyingGlass, Key, PencilSimple, X, ShieldCheck, UserCircle, CaretRight, WarningCircle } from '@phosphor-icons/react';
 import './style.css';
+import './admin.css';
 
-const icons = { overview:House, health:Heartbeat, alerts:WarningCircle, elders:UsersThree, devices:Watch, reports:ChartLineUp, settings:GearSix };
-const roleNames = { manager:'社区管理人员', family:'家属 / 监护人', elder:'老年人', admin:'系统管理员' };
-const rolePages = { manager:['overview','health','alerts','elders','devices','reports'], family:['overview','health','alerts','elders','reports','settings'], elder:['overview','health','alerts','reports','settings'], admin:['overview','alerts','elders','devices','reports','settings'] };
-async function request(url,options={}) {
-  const response=await fetch(url,{...options,headers:{'Content-Type':'application/json',...(options.headers||{})}});
-  const result=await response.json();
-  if(!response.ok) throw new Error(result.error||'请求失败');
+const roleNames = { admin: '系统管理员', elder: '老人', family: '子女' };
+const navigation = [['overview', '后台概览', SquaresFour], ['accounts', '账号与绑定', UsersThree], ['elders', '老人档案', IdentificationCard], ['readings', '身体指标记录', ChartLineUp], ['recipes','食谱内容',ClipboardText], ['audit', '操作日志', ClipboardText]];
+const newElder = { name: '', age: '', sex: '女', area: '', address: '', contact: '', phone: '', history: '', consent: false, relation: '' };
+const formatTime = value => value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '—';
+async function request(url, options = {}) {
+  const response = await fetch(url, { credentials: 'same-origin', signal: AbortSignal.timeout(10000), ...options, headers: { 'Content-Type': 'application/json', ...options.headers } });
+  const result = await response.json();
+  if (!response.ok) throw Object.assign(new Error(result.error || '请求失败'), { status: response.status });
   return result;
 }
-function Panel({children,className=''}) { return <div className={`panel ${className}`}>{children}</div>; }
-function Pill({children,tone='neutral'}) { return <span className={`pill ${tone}`}>{children}</span>; }
-function Empty({icon:Icon=Info,title='暂无数据',detail=''}) { return <div className="empty"><Icon size={32} weight="light"/><strong>{title}</strong><span>{detail}</span></div>; }
-function SectionTitle({eyebrow,title,description,action}) { return <div className="section-title"><div>{eyebrow && <span className="eyebrow">{eyebrow}</span>}<h2>{title}</h2>{description && <p>{description}</p>}</div>{action}</div>; }
-function TrendChart({readings,metric='heart',height=185}) {
-  const points=[...readings].slice(0,12).reverse();
-  if (points.length < 2) return <Empty title="数据量不足" detail="新增至少两条监测记录后显示趋势"/>;
-  const vals=points.map(r => Number(r[metric])); const min=Math.min(...vals)-5,max=Math.max(...vals)+5;
-  const coords=vals.map((v,i)=>[40+i*(620/(vals.length-1)),20+(height-48)*(1-(v-min)/(max-min))]);
-  const path=coords.map(([x,y],i)=>`${i?'L':'M'} ${x} ${y}`).join(' ');
-  const area=`${path} L ${coords.at(-1)[0]} ${height-25} L ${coords[0][0]} ${height-25} Z`;
-  return <div className="chart-wrap"><svg viewBox={`0 0 700 ${height}`} role="img" aria-label="监测数据趋势图" preserveAspectRatio="none">
-    <defs><linearGradient id="chartFill" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#69a98e" stopOpacity=".24"/><stop offset="1" stopColor="#69a98e" stopOpacity="0"/></linearGradient></defs>
-    {[.2,.5,.8].map(v=><line key={v} x1="35" x2="670" y1={20+(height-48)*v} y2={20+(height-48)*v} stroke="#e8ede9" strokeDasharray="4 6"/>)}
-    <path d={area} fill="url(#chartFill)"/><path d={path} fill="none" stroke="#367c63" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
-    {coords.map(([x,y],i)=><circle key={i} cx={x} cy={y} r="4" fill="#fff" stroke="#367c63" strokeWidth="2"/>)}
-  </svg><div className="chart-labels"><span>{fmt(points[0].time)}</span><span>{fmt(points.at(-1).time)}</span></div></div>;
-}
+const json = (method, value) => ({ method, body: JSON.stringify(value) });
+function Panel({ children, className = '' }) { return <section className={`panel ${className}`}>{children}</section>; }
+function Pill({ children, good = true }) { return <span className={`pill ${good ? 'good' : 'neutral'}`}>{children}</span>; }
+function Empty({ text = '暂无记录' }) { return <div className="empty"><ClipboardText size={28}/><strong>{text}</strong></div>; }
+function Field({ label, children, full }) { return <label className={full ? 'full' : ''}><span>{label}</span>{children}</label>; }
+
 function App() {
-  const [data,setData]=useState(seed); const [ready,setReady]=useState(false); const [connectionError,setConnectionError]=useState(''); const [page,setPage]=useState('overview'); const [role,setRole]=useState('manager');
-  const [selected,setSelected]=useState('E001'); const [query,setQuery]=useState(''); const [modal,setModal]=useState(null);
-  const [toast,setToast]=useState(''); const [large,setLarge]=useState(false); const [mobileMenu,setMobileMenu]=useState(false);
-  const [metric,setMetric]=useState('heart'); const [alertFilter,setAlertFilter]=useState('全部'); const [notes,setNotes]=useState({});
-  const [readingForm,setReadingForm]=useState({ elderId:'E001',heart:76,systolic:128,diastolic:78,oxygen:98,temp:36.5,fall:false });
-  const [elderForm,setElderForm]=useState({name:'',age:'',sex:'女',area:'晨光社区',address:'',contact:'',phone:'',history:'',consent:false});
-  useEffect(()=>{request('/api/state').then(result=>{setData(result);setReady(true)}).catch(error=>setConnectionError(error.message))},[]);
-  useEffect(()=>{ if(toast){const t=setTimeout(()=>setToast(''),3500);return ()=>clearTimeout(t)} },[toast]);
-  const familyScope=role==='family'||role==='elder';
-  const visibleElders=familyScope?data.elders.filter(e=>e.id==='E001'):data.elders;
-  const allowedIds=new Set(visibleElders.map(e=>e.id));
-  const visibleAlerts=data.alerts.filter(a=>allowedIds.has(a.elderId)).sort((a,b)=>b.time.localeCompare(a.time));
-  const visibleReadings=data.readings.filter(r=>allowedIds.has(r.elderId)).sort((a,b)=>b.time.localeCompare(a.time));
-  const pending=visibleAlerts.filter(a=>a.status!=='已处理').length;
-  const chosen=visibleElders.find(e=>e.id===selected)||visibleElders[0];
-  const chosenReading=chosen?latestFor(data,chosen.id):null;
-  const chosenReadings=visibleReadings.filter(r=>r.elderId===chosen?.id);
-  const canEdit=role==='manager'||role==='admin';
-  const canResolve=role==='manager';
-  const notify=msg=>setToast(msg);
-  async function mutate(url,options,after){try{const result=await request(url,options);setData(result.data||result);after?.(result)}catch(error){notify(error.message)}}
-  function navigate(id){setPage(id);setMobileMenu(false);window.scrollTo({top:0,behavior:'smooth'})}
-  function chooseRole(next){setRole(next);setPage('overview');setSelected('E001');notify(`已切换为${roleNames[next]}演示视图`)}
-  function addReading(e){e.preventDefault();mutate('/api/readings',{method:'POST',body:JSON.stringify(readingForm)},result=>{
-    setSelected(readingForm.elderId);setModal(null);navigate(result.alert?'alerts':'health');notify(result.alert?`已生成${result.alert.level}预警，并记录模拟通知`:'监测记录已保存');
-  })}
-  function resolve(id,status){mutate(`/api/alerts/${encodeURIComponent(id)}`,{method:'PATCH',body:JSON.stringify({status,note:notes[id]})},()=>notify(`预警状态已更新为${status}`))}
-  function addElder(e){e.preventDefault();mutate('/api/elders',{method:'POST',body:JSON.stringify(elderForm)},()=>{setModal(null);notify('老人档案已添加')})}
-  function toggleDevice(id){mutate(`/api/devices/${encodeURIComponent(id)}`,{method:'PATCH'},()=>notify('设备状态已模拟切换'))}
-  function resetDemo(){if(!confirm('恢复演示数据？数据库中的修改将被清除。'))return;mutate('/api/reset',{method:'POST'},()=>{setSelected('E001');notify('数据库演示数据已恢复')})}
-  function updateRule(key,value){const next={...data.rules,[key]:Number(value)};setData(prev=>({...prev,rules:next}));clearTimeout(updateRule.timer);updateRule.timer=setTimeout(()=>mutate('/api/rules',{method:'PUT',body:JSON.stringify(next)},()=>notify('预警规则已保存到数据库')),600)}
-  function exportCsv(){const rows=[['老人','采集时间','心率','收缩压','舒张压','血氧','体温'],...visibleReadings.map(r=>[getName(data,r.elderId),r.time,r.heart,r.systolic,r.diastolic,r.oxygen,r.temp])];
-    const csv='\ufeff'+rows.map(row=>row.map(v=>`"${String(v).replaceAll('"','""')}"`).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='智慧养老监测记录.csv';a.click();URL.revokeObjectURL(url);notify('CSV 已导出');}
-  function speak(){if(!('speechSynthesis' in window)){notify('当前浏览器不支持语音播报');return}const speech=new SpeechSynthesisUtterance(`当前查看${chosen?.name||'老人'}的健康信息。${pending}条预警待跟进。`);speech.lang='zh-CN';speechSynthesis.speak(speech)}
-  const elderOptions=visibleElders.map(v=><option key={v.id} value={v.id}>{v.name}</option>);
-  if(connectionError)return <div className="connection-screen"><WarningCircle size={38}/><h1>无法连接后端</h1><p>{connectionError}。请在项目目录运行 npm run dev。</p><button className="primary-btn" onClick={()=>location.reload()}>重新连接</button></div>;
-  if(!ready)return <div className="connection-screen"><Heartbeat size={38}/><h1>正在加载照护数据</h1><p>连接本地数据库中...</p></div>;
-  return <div className={`app ${large?'large-type':''}`}>
-    <aside className={`sidebar ${mobileMenu?'open':''}`}>
-      <div className="brand"><div className="brand-mark"><Heartbeat size={24} weight="regular"/></div><div><strong>知颐</strong><small>智慧养老健康平台</small></div></div>
-      <div className="sidebar-caption">工作空间</div>
-      <nav aria-label="主导航">{nav.filter(n=>rolePages[role].includes(n.id)).map(n=>{const Icon=icons[n.id];return <button key={n.id} className={`nav-item ${page===n.id?'active':''}`} onClick={()=>navigate(n.id)}><Icon size={20} weight={page===n.id?'fill':'regular'}/><span>{n.label}</span>{n.id==='alerts'&&pending>0&&<b>{pending}</b>}</button>})}</nav>
-      <div className="sidebar-bottom"><div className="status-line"><span className="status-dot"/>本地演示环境</div><div className="sidebar-help">数据保存在本地 SQLite 数据库。设备上报与消息通知为模拟流程。</div><button className="text-button" onClick={resetDemo}><ArrowClockwise size={16}/> 恢复演示数据</button></div>
-    </aside>
-    {mobileMenu&&<button className="mobile-overlay" aria-label="关闭菜单" onClick={()=>setMobileMenu(false)}/>}
-    <main className="main">
-      <header className="topbar"><div className="top-left"><button className="icon-button mobile-trigger" aria-label="打开菜单" onClick={()=>setMobileMenu(true)}><List size={23}/></button><span className="breadcrumb">工作空间 <CaretRight size={14}/> {nav.find(n=>n.id===page)?.label}</span></div><div className="top-actions"><span className="demo-label"><span className="status-dot"/> 演示数据</span><button className="icon-button" title="语音播报" onClick={speak}><SpeakerHigh size={20}/></button><button className="icon-button bell-button" title="查看预警" onClick={()=>navigate('alerts')}><Bell size={20}/>{pending>0&&<i/>}</button><div className="role-select"><UserCircle size={20}/><select aria-label="切换演示角色" value={role} onChange={e=>chooseRole(e.target.value)}>{Object.entries(roleNames).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select><CaretDown size={14}/></div></div></header>
-      <div className="content">
-      {page==='overview'&&<>
-        <div className="page-head"><div><span className="eyebrow">CARE OVERVIEW</span><h1>照护总览</h1><p>让每一次健康变化，都得到及时关注。</p></div><span className="date-label"><CalendarBlank size={18}/>{new Date().toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric'})}</span></div>
-        <section className="welcome"><div className="welcome-text"><span className="welcome-kicker"><span className="status-dot light"/> 健康服务正在运行</span><h2>从日常监测开始，<br/>把关心落到每一天。</h2><p>集中查看监测记录、预警与照护进展。当前页面为本地演示，所有人物与数据均为虚构。</p><button className="light-cta" onClick={()=>navigate('health')}>查看健康数据 <ArrowRight size={18}/></button></div><div className="welcome-art" aria-hidden="true"><div className="orbit orbit-a"/><div className="orbit orbit-b"/><div className="pulse-disc"><Heartbeat size={93} weight="thin"/></div><div className="art-small">心有所系 · 守护有据</div></div></section>
-        <div className="stat-grid"><Stat icon={UsersThree} label="照护中的老人" value={visibleElders.length} suffix="人" note="已建档并授权"/><Stat icon={Watch} label="在线监测设备" value={data.devices.filter(d=>d.status==='在线'&&allowedIds.has(d.elderId)).length} suffix="台" note="设备运行状态"/><Stat icon={WarningCircle} label="待跟进预警" value={pending} suffix="条" note="需要及时查看" alert={pending>0}/><Stat icon={Waveform} label="监测记录" value={visibleReadings.length} suffix="条" note="当前演示数据"/></div>
-        <div className="dashboard-grid"><Panel className="trend-panel"><div className="panel-head"><div><span className="eyebrow">HEALTH TREND</span><h3>健康趋势</h3></div><select className="subtle-select" value={selected} onChange={e=>setSelected(e.target.value)}>{elderOptions}</select></div><div className="chart-top"><div><strong>{chosenReading?.heart??'--'}</strong><span>次 / 分 · 最新心率</span></div><Pill tone="good">监测中</Pill></div><TrendChart readings={chosenReadings}/></Panel>
-          <Panel className="recent-panel"><div className="panel-head"><div><span className="eyebrow">RECENT ALERTS</span><h3>近期预警</h3></div><button className="inline-action" onClick={()=>navigate('alerts')}>查看全部 <ArrowRight size={16}/></button></div>{visibleAlerts.slice(0,3).map(a=><button className="alert-row" key={a.id} onClick={()=>navigate('alerts')}><span className={`alert-symbol ${a.level==='紧急'?'danger':a.level==='警告'?'warn':'soft'}`}><WarningCircle size={21}/></span><span><strong>{a.title}</strong><small>{getName(data,a.elderId)} · {fmt(a.time)}</small></span><Pill tone={a.status==='已处理'?'good':a.level==='紧急'?'danger':'warn'}>{a.status}</Pill></button>)}{visibleAlerts.length===0&&<Empty title="暂无预警"/>}</Panel></div>
-        <div className="dashboard-grid lower"><Panel><div className="panel-head"><div><span className="eyebrow">PEOPLE IN CARE</span><h3>照护对象</h3></div><button className="inline-action" onClick={()=>navigate('elders')}>查看档案 <ArrowRight size={16}/></button></div><div className="people-list">{visibleElders.slice(0,4).map((e,i)=>{const r=latestFor(data,e.id);return <button key={e.id} className="person-row" onClick={()=>{setSelected(e.id);navigate('health')}}><div className={`avatar tint-${i%4}`}>{e.name.slice(-1)}</div><span><strong>{e.name}</strong><small>{e.age}岁 · {e.area}</small></span><span className="person-value">{r?.heart??'--'} <small>次/分</small></span><CaretRight size={17}/></button>})}</div></Panel><Panel className="care-note"><span className="eyebrow">CARE NOTES</span><ShieldCheck size={34} weight="light"/><h3>清晰记录，安心照护</h3><p>数据采集、异常判断、通知结果与处理进展都能在各模块中查看。请勿将演示结果用于真实医疗判断。</p><button onClick={()=>navigate('reports')}>查看健康报告 <ArrowRight size={18}/></button></Panel></div>
-      </>}
-      {page==='health'&&<><SectionTitle eyebrow="HEALTH MONITORING" title="健康监测" description="查看生命体征与历史变化。模拟上报可验证阈值预警流程。" action={canEdit?<button className="primary-btn" onClick={()=>setModal('reading')}><Plus size={18}/> 模拟设备上报</button>:null}/>
-        <div className="toolbar"><div className="field-inline"><UsersThree size={18}/><select value={selected} onChange={e=>setSelected(e.target.value)}>{elderOptions}</select></div><div className="toolbar-right"><button className="secondary-btn" onClick={exportCsv}><DownloadSimple size={18}/> 导出记录</button></div></div>
-        {chosen&&<><div className="person-header"><div className="avatar large">{chosen.name.slice(-1)}</div><div><h3>{chosen.name}<small>{chosen.age}岁 · {chosen.area}</small></h3><span>设备 {chosen.deviceId||'未绑定'} · 紧急联系人 {chosen.contact}</span></div><Pill tone={data.devices.find(v=>v.id===chosen.deviceId)?.status==='在线'?'good':'warn'}>{data.devices.find(v=>v.id===chosen.deviceId)?.status||'未绑定'}</Pill></div>
-        <div className="vital-grid"><Vital icon={Heartbeat} name="心率" value={chosenReading?.heart} unit="次/分" range="参考范围 50–100"/><Vital icon={Waveform} name="血压" value={chosenReading?`${chosenReading.systolic}/${chosenReading.diastolic}`:null} unit="mmHg" range="关注收缩压变化"/><Vital icon={Drop} name="血氧" value={chosenReading?.oxygen} unit="%" range="参考下限 94%"/><Vital icon={Thermometer} name="体温" value={chosenReading?.temp} unit="°C" range="参考上限 37.5°C"/></div>
-        <Panel className="chart-panel"><div className="panel-head"><div><span className="eyebrow">MONITORING HISTORY</span><h3>历史趋势</h3></div><div className="segmented">{[['heart','心率'],['systolic','收缩压'],['oxygen','血氧'],['temp','体温']].map(([k,v])=><button key={k} className={metric===k?'selected':''} onClick={()=>setMetric(k)}>{v}</button>)}</div></div><TrendChart readings={chosenReadings} metric={metric} height={240}/></Panel>
-        <Panel><div className="panel-head"><h3>监测记录</h3><span className="muted">共 {chosenReadings.length} 条</span></div><div className="table-scroll"><table><thead><tr><th>采集时间</th><th>心率</th><th>血压</th><th>血氧</th><th>体温</th><th>判断</th></tr></thead><tbody>{chosenReadings.map(r=><tr key={r.id}><td>{fmt(r.time)}</td><td>{r.heart} 次/分</td><td>{r.systolic}/{r.diastolic} mmHg</td><td>{r.oxygen}%</td><td>{r.temp}°C</td><td><Pill tone={assess(r,data.rules)?'warn':'good'}>{assess(r,data.rules)?'需关注':'正常'}</Pill></td></tr>)}</tbody></table></div></Panel></>}
-      </>}
-      {page==='alerts'&&<><SectionTitle eyebrow="ALERT CENTER" title="预警处置" description="异常事件、通知记录和处置进展集中查看。" action={<Pill tone={pending?'warn':'good'}>{pending} 条待跟进</Pill>}/><div className="filter-row"><Funnel size={18}/>{['全部','待处理','跟进中','已处理'].map(v=><button key={v} onClick={()=>setAlertFilter(v)} className={alertFilter===v?'active':''}>{v}</button>)}</div>
-        <div className="alert-list">{visibleAlerts.filter(a=>alertFilter==='全部'||a.status===alertFilter).map(a=><Panel className="alert-card" key={a.id}><div className="alert-card-top"><span className={`alert-symbol ${a.level==='紧急'?'danger':a.level==='警告'?'warn':'soft'}`}><WarningCircle size={24}/></span><div><h3>{a.title}</h3><p>{getName(data,a.elderId)} · {fmt(a.time)}</p></div><div className="alert-badges"><Pill tone={a.level==='紧急'?'danger':a.level==='警告'?'warn':'neutral'}>{a.level}</Pill><Pill tone={a.status==='已处理'?'good':'neutral'}>{a.status}</Pill></div></div><div className="alert-detail"><span>监测内容</span><strong>{a.detail}</strong></div>{a.note&&<div className="alert-note"><CheckCircle size={17}/>{a.note}</div>}{canResolve&&a.status!=='已处理'&&<div className="alert-actions"><input aria-label="处置备注" value={notes[a.id]??a.note} onChange={e=>setNotes({...notes,[a.id]:e.target.value})} placeholder="填写处置备注（可选）"/><button className="secondary-btn" onClick={()=>resolve(a.id,'跟进中')}>标记跟进</button><button className="primary-btn" onClick={()=>resolve(a.id,'已处理')}>完成处置</button></div>}</Panel>)}{visibleAlerts.filter(a=>alertFilter==='全部'||a.status===alertFilter).length===0&&<Panel><Empty icon={CheckCircle} title="这个状态下暂无预警" detail="可切换筛选条件查看其他记录"/></Panel>}</div>
-        <Panel><div className="panel-head"><h3>通知记录</h3><span className="muted">站内信为本地模拟，短信及 APP 推送尚未接入</span></div><div className="table-scroll"><table><thead><tr><th>时间</th><th>老人</th><th>接收人</th><th>渠道</th><th>结果</th></tr></thead><tbody>{data.notifications.filter(n=>allowedIds.has(n.elderId)).map(n=><tr key={n.id}><td>{fmt(n.time)}</td><td>{getName(data,n.elderId)}</td><td>{n.recipient}</td><td>{n.channel}</td><td><Pill tone="good">{n.status}</Pill></td></tr>)}</tbody></table></div></Panel>
-      </>}
-      {page==='elders'&&<><SectionTitle eyebrow="CARE PROFILES" title="老人档案" description="维护基本信息、健康史与紧急联系人。" action={canEdit?<button className="primary-btn" onClick={()=>setModal('elder')}><Plus size={18}/> 新增档案</button>:null}/><div className="toolbar"><div className="searchbox"><MagnifyingGlass size={19}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="搜索姓名或社区"/></div><span className="muted">共 {visibleElders.length} 位照护对象</span></div><div className="profile-grid">{visibleElders.filter(e=>e.name.includes(query)||e.area.includes(query)).map((e,i)=>{const r=latestFor(data,e.id);return <Panel className="profile" key={e.id}><div className="profile-top"><div className={`avatar large tint-${i%4}`}>{e.name.slice(-1)}</div><Pill tone={e.consent?'good':'warn'}>{e.consent?'已授权':'未授权'}</Pill></div><h3>{e.name}<small>{e.age}岁 · {e.sex}</small></h3><p>{e.area} · {e.address}</p><div className="profile-facts"><div><span>健康史</span><strong>{e.history||'未填写'}</strong></div><div><span>紧急联系人</span><strong>{e.contact||'未填写'} · {e.phone||'无'}</strong></div><div><span>绑定设备</span><strong>{e.deviceId||'未绑定'}</strong></div></div><button className="profile-link" onClick={()=>{setSelected(e.id);navigate('health')}}>查看监测记录 <ArrowRight size={17}/></button>{r&&<span className="profile-time">最新监测 {fmt(r.time)}</span>}</Panel>})}</div></>}
-      {page==='devices'&&<><SectionTitle eyebrow="CONNECTED DEVICES" title="设备管理" description="查看设备绑定、在线状态和电量。"/><div className="device-grid">{data.devices.map(d=><Panel className="device" key={d.id}><div className="device-head"><span className="device-icon"><Watch size={31} weight="light"/></span><Pill tone={d.status==='在线'?'good':'warn'}>{d.status}</Pill></div><h3>{d.model}</h3><p>设备编号 {d.id}</p><div className="device-meta"><div><span>绑定老人</span><strong>{getName(data,d.elderId)}</strong></div><div><span>剩余电量</span><strong>{d.battery}%</strong></div></div><div className="battery-track"><span style={{width:`${d.battery}%`}}/></div><button className="secondary-btn" onClick={()=>toggleDevice(d.id)}>模拟{d.status==='在线'?'离线':'上线'}</button></Panel>)}</div><Panel className="helper-panel"><Info size={22}/><p>这里的设备状态由本地演示操作控制，尚未连接 BLE、HTTP 或 MQTT 设备接口。真实设备接入需要鉴权、补传与故障重试。</p></Panel></>}
-      {page==='reports'&&<><SectionTitle eyebrow="HEALTH RECORDS" title="健康报告" description="根据本地监测记录汇总，可导出 CSV 供进一步分析。" action={<button className="secondary-btn" onClick={exportCsv}><DownloadSimple size={18}/> 导出数据</button>}/><div className="toolbar"><div className="field-inline"><UsersThree size={18}/><select value={selected} onChange={e=>setSelected(e.target.value)}>{elderOptions}</select></div><Pill tone="neutral">基于演示记录生成</Pill></div><div className="report-grid"><Panel className="report-summary"><span className="eyebrow">PERSONAL HEALTH SUMMARY</span><h2>{chosen?.name} 的健康摘要</h2><p>根据当前浏览器中的 {chosenReadings.length} 条监测记录生成。报告仅供课程演示，不提供医疗诊断。</p><div className="report-stat"><div><strong>{chosenReadings.length}</strong><span>监测次数</span></div><div><strong>{chosenReadings.length?Math.round(chosenReadings.reduce((s,r)=>s+Number(r.heart),0)/chosenReadings.length):'--'}</strong><span>平均心率</span></div><div><strong>{visibleAlerts.filter(a=>a.elderId===chosen?.id).length}</strong><span>预警记录</span></div></div></Panel><Panel className="report-side"><FileText size={34} weight="light"/><h3>本周观察</h3><p>{chosenReadings.length>=2?'已有连续监测数据。请结合图表关注个体变化，若有不适应咨询专业人员。':'当前记录较少，持续采集后可观察更完整的变化。'}</p><Pill tone="good">自动汇总</Pill></Panel></div><Panel><div className="panel-head"><h3>心率变化</h3><span className="muted">采集时间以设备记录为准</span></div><TrendChart readings={chosenReadings} height={250}/></Panel></>}
-      {page==='settings'&&<><SectionTitle eyebrow="PREFERENCES" title="系统设置" description="调整演示预警阈值与显示偏好。"/><div className="settings-grid"><Panel><h3>预警规则</h3><p className="muted">模拟上报时按下列阈值生成预警。规则保存在本地数据库。</p><div className="setting-fields">{[['heartLow','心率下限','次/分'],['heartHigh','心率上限','次/分'],['systolicHigh','收缩压上限','mmHg'],['oxygenLow','血氧下限','%'],['tempHigh','体温上限','°C'],['interval','采集周期','分钟']].map(([k,label,unit])=><label key={k}><span>{label}</span><div><input type="number" min={k==='interval'?1:0} max={k==='interval'?30:250} step={k==='tempHigh'?.1:1} value={data.rules[k]} onChange={e=>updateRule(k,e.target.value)}/><small>{unit}</small></div></label>)}</div></Panel><Panel><h3>显示与通知</h3><p className="muted">适老化显示有助于减少阅读负担。</p><div className="setting-row"><div><strong>大字号模式</strong><span>增大文字与操作区</span></div><button className={`switch ${large?'on':''}`} aria-label="大字号模式" aria-pressed={large} onClick={()=>setLarge(!large)}><i/></button></div><div className="setting-row"><div><strong>通知方式</strong><span>仅演示站内信；真实短信和 APP 推送待接入</span></div><Pill tone="neutral">站内信</Pill></div><div className="setting-row"><div><strong>语音播报</strong><span>朗读当前照护摘要</span></div><button className="secondary-btn" onClick={speak}><SpeakerHigh size={18}/> 播报</button></div></Panel></div><Panel className="helper-panel"><ShieldCheck size={23}/><p>本项目为课程演示版本，没有真实身份验证、服务端授权和健康数据加密存储。请勿录入真实个人健康信息，也不要用于实际预警值守。</p></Panel></>}
-      </div>
-    </main>
-    {toast&&<div role="status" className="toast"><CheckCircle size={19}/>{toast}</div>}
-    {modal&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setModal(null)}}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-head"><div><span className="eyebrow">{modal==='reading'?'DEVICE SIMULATION':'CARE PROFILE'}</span><h2 id="modal-title">{modal==='reading'?'模拟设备上报':'新增老人档案'}</h2></div><button className="icon-button" aria-label="关闭" onClick={()=>setModal(null)}><X size={20}/></button></div>
-      {modal==='reading'?<form onSubmit={addReading}><p className="form-note">输入一条模拟监测数据。超出已设置阈值时会自动生成预警及模拟通知。</p><div className="form-grid"><label className="full">照护对象<select value={readingForm.elderId} onChange={e=>setReadingForm({...readingForm,elderId:e.target.value})}>{data.elders.map(v=><option key={v.id} value={v.id}>{v.name} · {v.deviceId||'未绑定设备'}</option>)}</select></label>{[['heart','心率（次/分）'],['systolic','收缩压（mmHg）'],['diastolic','舒张压（mmHg）'],['oxygen','血氧（%）'],['temp','体温（°C）']].map(([k,label])=><label key={k}>{label}<input type="number" step={k==='temp'?.1:1} required value={readingForm[k]} onChange={e=>setReadingForm({...readingForm,[k]:e.target.value})}/></label>)}<label className="checkbox full"><input type="checkbox" checked={readingForm.fall} onChange={e=>setReadingForm({...readingForm,fall:e.target.checked})}/>模拟跌倒事件</label></div><div className="modal-actions"><button type="button" className="secondary-btn" onClick={()=>setModal(null)}>取消</button><button className="primary-btn" type="submit">保存并校验</button></div></form>:<form onSubmit={addElder}><p className="form-note">所有信息仅用于本地课程演示，请勿填写真实个人敏感信息。</p><div className="form-grid">{[['name','姓名'],['age','年龄'],['area','所属社区'],['address','住址'],['contact','紧急联系人'],['phone','联系电话'],['history','健康史']].map(([k,label])=><label key={k}>{label}<input required={['name','age','contact'].includes(k)} type={k==='age'?'number':'text'} value={elderForm[k]} onChange={e=>setElderForm({...elderForm,[k]:e.target.value})}/></label>)}<label>性别<select value={elderForm.sex} onChange={e=>setElderForm({...elderForm,sex:e.target.value})}><option>女</option><option>男</option><option>其他</option></select></label><label className="checkbox full"><input type="checkbox" checked={elderForm.consent} onChange={e=>setElderForm({...elderForm,consent:e.target.checked})}/>已取得监测数据采集授权（演示确认）</label></div><div className="modal-actions"><button type="button" className="secondary-btn" onClick={()=>setModal(null)}>取消</button><button className="primary-btn" type="submit">保存档案</button></div></form>}
-    </div></div>}
+  const [phase, setPhase] = useState('loading'), [user, setUser] = useState(null), [page, setPage] = useState('overview');
+  const [accounts, setAccounts] = useState([]), [elders, setElders] = useState([]), [readings, setReadings] = useState([]), [logs, setLogs] = useState([]);
+  const [recipes,setRecipes]=useState([]);
+  const [total, setTotal] = useState(0), [loading, setLoading] = useState(false), [busy, setBusy] = useState(false);
+  const [error, setError] = useState(''), [message, setMessage] = useState(''), [query, setQuery] = useState('');
+  const [scope, setScope] = useState("all"), [modal, setModal] = useState(null), [form, setForm] = useState({});
+  const [login, setLogin] = useState({ username: '', password: '', displayName: '' });
+  const [filter, setFilter] = useState({ elderId: '', from: '', to: '' }), [appliedFilter, setAppliedFilter] = useState({ elderId: '', from: '', to: '' });
+  const [updatedAt, setUpdatedAt] = useState('');
+  const refreshId = useRef(0);
+  const dialogRef = useRef(null);
+
+  async function initialize() {
+    setError(''); setPhase('loading');
+    try {
+      const status = await request('/api/auth/status');
+      if (status.needsSetup) { setPhase('setup'); return; }
+      try { const me = await request('/api/auth/me'); setUser(me.user); setPhase('ready'); }
+      catch (e) { if (e.status === 401) setPhase('login'); else throw e; }
+    } catch (e) { setError(e.message); setPhase('failed'); }
+  }
+  useEffect(() => { initialize(); }, []);
+  function clearData() { refreshId.current += 1; setLoading(false); setRecipes([]); setAccounts([]); setElders([]); setReadings([]); setLogs([]); setTotal(0); setUpdatedAt(''); }
+  function handleError(e) {
+    setError(e.message);
+    if (e.status === 401) { setUser(null); setPhase('login'); setModal(null); clearData(); }
+  }
+  async function refresh(selectedFilter = appliedFilter) {
+    const requestId = ++refreshId.current;
+    setLoading(true); setError('');
+    try {
+      const results = await Promise.allSettled([request('/api/admin/accounts'), request('/api/admin/elders'), request(`/api/admin/readings?${new URLSearchParams(selectedFilter)}`), request('/api/admin/audit'), request('/api/admin/recipes')]);
+      if (requestId !== refreshId.current) return;
+      const failure = results.find(r => r.status === 'rejected');
+      if (failure) throw failure.reason;
+      const [a, e, r, l, recipeResult] = results.map(r => r.value);
+      setRecipes(recipeResult.recipes); setAccounts(a.accounts); setElders(e.elders); setReadings(r.readings); setTotal(r.total); setLogs(l.logs); setAppliedFilter({ ...selectedFilter }); setUpdatedAt(new Date().toISOString());
+    } catch (e) { if (requestId === refreshId.current) handleError(e); } finally { if (requestId === refreshId.current) setLoading(false); }
+  }
+  useEffect(() => { if (phase === 'ready') refresh(); }, [phase]);
+  useEffect(() => { if (!message) return; const timer = setTimeout(() => setMessage(''), 4500); return () => clearTimeout(timer); }, [message]);
+  useEffect(() => {
+    if (!modal) return;
+    const previous = document.activeElement;
+    dialogRef.current?.querySelector('input:not(:disabled),select:not(:disabled),button')?.focus();
+    return () => previous?.focus();
+  }, [modal]);
+  function dialogKeys(event) {
+    if (event.key === 'Escape' && !busy) { setModal(null); setError(''); setForm({}); }
+    if (event.key !== 'Tab') return;
+    const controls = [...dialogRef.current.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)')];
+    const first = controls[0], last = controls.at(-1);
+    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+  }
+  function navigate(next) { setPage(next); setScope('all'); setQuery(''); window.scrollTo(0,0); setError(''); }
+  function open(kind, value = {}) {
+    setError(''); setModal({ kind, id: value.id });
+    if (kind === 'account') setForm(value.id ? { ...value, elderIds: [...value.elderIds] } : { username: '', displayName: '', role: 'family', password: '', active: true, elderIds: [] });
+    if(kind==='recipe')setForm({title:'',tags:'',breakfast:'',lunch:'',dinner:'',note:'请结合个人饮食禁忌选择。',published:false,...value});
+    if (kind === 'elder') setForm({ ...newElder, ...value });
+    if (kind === 'password') setForm({ password: '', currentPassword: '', label: value.username });
+  }
+  async function authenticate(e) {
+    e.preventDefault(); setBusy(true); setError('');
+    try {
+      const result = await request(`/api/auth/${phase === 'setup' ? 'setup' : 'login'}`, json('POST', login));
+      setUser(result.user); setLogin({ username: '', password: '', displayName: '' }); setPhase('ready'); setPage("overview"); setScope("all"); setQuery("");
+    } catch (e) { setError(e.message); } finally { setBusy(false); }
+  }
+  async function logout() {
+    setBusy(true); setError('');
+    try { await request('/api/auth/logout', json('POST', {})); setUser(null); clearData(); setPhase('login'); }
+    catch (e) { handleError(e); } finally { setBusy(false); }
+  }
+  async function save(e) {
+    e.preventDefault(); setBusy(true); setError('');
+    try {
+      let result;
+      if (modal.kind === 'account') result = await request(`/api/admin/accounts${modal.id ? `/${modal.id}` : ''}`, json(modal.id ? 'PATCH' : 'POST', form));
+      if(modal.kind==='recipe')result=await request('/api/admin/recipes'+(modal.id?'/'+modal.id:''),json(modal.id?'PATCH':'POST',form));
+      if (modal.kind === 'elder') result = await request(`/api/admin/elders${modal.id ? `/${modal.id}` : ''}`, json(modal.id ? 'PATCH' : 'POST', form));
+      if (modal.kind === 'password') result = await request(`/api/admin/accounts/${modal.id}/password`, json('PATCH', form));
+      if (modal.kind === 'account' && modal.id === user.id) setUser(result.account);
+      setModal(null); setForm({});
+      if (result.requiresLogin) { setUser(null); clearData(); setPhase('login'); setMessage('密码已修改，请重新登录'); }
+      else { setMessage('修改已保存'); await refresh(); }
+    } catch (e) { handleError(e); } finally { setBusy(false); }
+  }
+  const elderName = id => elders.find(e => e.id === id)?.name || id;
+  const field = (key, value) => setForm(prev => ({ ...prev, [key]: value }));
+  const scoped = accounts.filter(a=>scope==='all'||a.role===scope);
+  const filteredAccounts = scoped.filter(a => `${a.username} ${a.displayName} ${roleNames[a.role]}`.includes(query));
+  const filteredElders = elders.filter(e => `${e.name} ${e.area}`.includes(query));
+
+  if (['loading', 'failed'].includes(phase)) return <div className="connection-screen"><ShieldCheck size={42}/><h1>{phase === 'loading' ? '正在连接管理后台' : '无法连接后台'}</h1>{error && <p role="alert">{error}</p>}{phase === 'failed' && <button className="primary-btn" onClick={initialize}>重新连接</button>}</div>;
+  if (phase !== 'ready') return <main className="admin-login"><div className="login-story"><div className="brand-mark"><Heartbeat size={30}/></div><span className="eyebrow">ZHIYI ADMIN</span><h1>知颐<br/>智慧养老管理后台</h1><p>集中管理全部账号、老人档案和已发布食谱。</p><div className="login-scope"><ShieldCheck size={24}/><span>老年端与子女端使用 App<br/>此处仅供系统管理员登录</span></div></div><form className="login-card" onSubmit={authenticate}><span className="eyebrow">ZHIYI CMS</span><h2>{phase === 'setup' ? '创建首位系统管理员' : '系统管理员登录'}</h2><p>{phase === 'setup' ? '首次使用，请设置系统管理员账号和密码。' : '使用系统管理员账号进入知颐后台。'}</p><div className="form-grid"><Field label="系统管理员账号" full><input autoComplete="username" required minLength={3} maxLength={32} value={login.username} onChange={e => setLogin({ ...login, username: e.target.value })}/></Field>{phase === 'setup' && <Field label="显示名称" full><input required maxLength={40} value={login.displayName} onChange={e => setLogin({ ...login, displayName: e.target.value })}/></Field>}<Field label="密码" full><input type="password" required minLength={phase === 'setup' ? 10 : undefined} maxLength={128} autoComplete={phase === 'setup' ? 'new-password' : 'current-password'} value={login.password} onChange={e => setLogin({ ...login, password: e.target.value })}/></Field></div>{error && <div className="error-banner" role="alert">{error}</div>}<button className="primary-btn login-submit" disabled={busy}>{busy ? '正在处理…' : phase === 'setup' ? '创建并进入后台' : '登录后台'}</button><small>仅使用虚构演示资料；密码至少 10 位。</small></form></main>;
+
+  return <div className="app admin-app"><aside className="sidebar"><div className="brand"><img className="brand-mark" src="/ui/avatars/admin.svg" alt="系统管理员"/><div><strong>知颐</strong><small>智慧养老 · 内容管理</small></div></div><div className="sidebar-caption">管理工作台</div><nav aria-label="后台导航">{navigation.map(([key, label, Icon]) => <button key={key} className={`nav-item ${page === key ? 'active' : ''}`} onClick={() => navigate(key)}><Icon size={20}/>{label}</button>)}</nav><div className="sidebar-bottom"><div className="status-line"><ShieldCheck size={18}/>系统管理员工作空间</div><p className="sidebar-help">面向账号和资料维护<br/>使用虚构数据进行演示</p></div></aside>
+    <main className="main"><header className="topbar"><div className="top-left"><button className="icon-button mobile-only" aria-label="操作日志" onClick={()=>navigate("audit")}><ClipboardText size={23}/></button><span className="breadcrumb">管理后台<CaretRight size={14}/>{navigation.find(n => n[0] === page)?.[1]}</span></div><div className="top-actions"><span className="admin-user"><UserCircle size={32}/>{user.displayName}</span><button className="icon-button" title="修改我的密码" aria-label="修改我的密码" onClick={() => open('password', user)}><Key size={20}/></button><button className="secondary-btn" disabled={busy} onClick={logout}><SignOut size={17}/>退出</button></div></header>
+    <div className="content"><div className="view" key={page}><div className="section-title"><div><span className="eyebrow">ZHIYI / ADMIN</span><h2>{navigation.find(n => n[0] === page)?.[1]}</h2><p>{({ overview: '从账号、子女绑定和档案开始，维护统一的健康资料。', accounts: '老人账号对应本人档案，子女端账号管理获授权绑定的老人。', elders: '维护基本资料、慢性病与健康史，以及资料采集授权。', readings: '按老人和记录日期查询身体指标。', recipes:'维护食谱资料，审核后发布到老人和子女 App。', audit: '查看最近 100 条后台账号与档案操作记录。' })[page]}</p></div><button className="secondary-btn" disabled={loading || busy} onClick={() => refresh()}><ArrowClockwise size={17}/>{loading ? '刷新中…' : '刷新数据'}</button></div>
+    {error && !modal && <div className="error-banner" role="alert"><WarningCircle size={18}/>{error}；可尝试刷新。</div>}<div className="sync-note" role="status">{loading ? '正在加载后台数据…' : `最近刷新：${updatedAt ? formatTime(updatedAt) : '尚未加载'}`}</div>
+    {page === 'overview' && <>
+      <div className="greeting"><div><span className="eyebrow">欢迎回来</span><h1>{user.displayName}</h1></div><UserCircle size={48} weight="duotone"/></div>
+      <section className="hero">
+        <div className="hero-heading"><span className="symbol"><UsersThree size={34} weight="duotone"/></span><div><span className="eyebrow">Account overview</span><h3>账号概况</h3></div></div>
+        <div className="metrics">{[['全部账号',accounts.length,UsersThree],['已启用',accounts.filter(a=>a.active).length,ShieldCheck],['老人档案',elders.length,IdentificationCard],['子女绑定关系',accounts.filter(a=>a.role==='family').reduce((n,a)=>n+a.elderIds.length,0),ClipboardText]].map(([label,value,Icon])=>
+          <div key={label}><span><Icon size={20}/></span><div><small>{label}</small><strong>{value}</strong></div></div>)}</div>
+        <div className="hint">每个老人账号关联一份本人档案。子女账号可关联多位老人。</div>
+      </section>
+      <div className="panel-head"><h3>近期账号</h3><button className="secondary-btn" onClick={()=>navigate('accounts')}>查看全部<CaretRight size={16}/></button></div>
+      {accounts.slice(0,5).map(a=><div className="admin-list-row" key={a.id}><span className="avatar">{a.displayName.slice(0,1)}</span><div><strong>{a.displayName}</strong><small>{a.username} · {roleNames[a.role]}</small></div><Pill good={a.active}>{a.active?'启用':'停用'}</Pill><button className="icon-button" aria-label={'编辑'+a.username} onClick={()=>open('account',a)}><PencilSimple size={19}/></button></div>)}
+    </>}
+    {page === 'accounts' && <div className="selector" aria-label="按角色筛选">{Object.entries({all:'全部',...roleNames}).map(([key,label])=>
+      <button key={key} aria-pressed={scope===key} onClick={()=>setScope(key)}><b>{key==='all'?accounts.length:accounts.filter(a=>a.role===key).length}</b>{label}</button>)}</div>}
+    {page === 'accounts' && <><div className="toolbar"><div className="searchbox"><MagnifyingGlass size={19}/><input aria-label="搜索账号" placeholder="搜索账号、名称或角色" value={query} onChange={e => setQuery(e.target.value)}/></div><button className="primary-btn" disabled={loading} onClick={() => open('account')}><Plus size={18}/>新建账号</button></div><Panel><div className="table-scroll"><table><thead><tr><th>账号 / 名称</th><th>角色</th><th>关联老人</th><th>状态</th><th>管理</th></tr></thead><tbody>{filteredAccounts.map(a => <tr key={a.id}><td><strong>{a.displayName}</strong><small className="cell-sub">{a.username}{a.id === user.id ? ' · 当前账号' : ''}</small></td><td>{roleNames[a.role]}</td><td>{a.elderIds.map(elderName).join('、') || '—'}</td><td><Pill good={a.active}>{a.active ? '已启用' : '已停用'}</Pill></td><td><div className="row-actions"><button className="secondary-btn" onClick={() => open('account', a)}><PencilSimple size={15}/>编辑与绑定</button><button className="secondary-btn" onClick={() => open('password', a)}><Key size={15}/>重置密码</button></div></td></tr>)}</tbody></table></div>{!filteredAccounts.length && <Empty text="没有匹配的账号"/>}</Panel></>}
+    {page === 'elders' && <><div className="toolbar"><div className="searchbox"><MagnifyingGlass size={19}/><input aria-label="搜索老人档案" placeholder="搜索姓名或社区" value={query} onChange={e => setQuery(e.target.value)}/></div><button className="primary-btn" disabled={loading} onClick={() => open('elder')}><Plus size={18}/>新建档案</button></div><Panel><div className="table-scroll"><table><thead><tr><th>老人</th><th>社区</th><th>慢性病与健康史</th><th>紧急联系人</th><th>采集授权</th><th>管理</th></tr></thead><tbody>{filteredElders.map(e => <tr key={e.id}><td><strong>{e.name}</strong><small className="cell-sub">{e.age} 岁 · {e.sex}</small></td><td>{e.area || '未填写'}</td><td>{e.history || '未填写'}</td><td>{e.contact}<small className="cell-sub">{e.phone || '无电话'}</small></td><td><Pill good={e.consent}>{e.consent ? '已授权' : '未授权'}</Pill></td><td><button className="secondary-btn" onClick={() => open('elder', e)}><PencilSimple size={15}/>编辑档案</button></td></tr>)}</tbody></table></div>{!filteredElders.length && <Empty text="没有匹配的档案"/>}</Panel></>}
+    {page === 'readings' && <><form className="admin-filter" onSubmit={e => { e.preventDefault(); refresh(filter); }}><label>老人<select value={filter.elderId} onChange={e => setFilter({ ...filter, elderId: e.target.value })}><option value="">全部老人</option>{elders.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}</select></label><label>开始日期<input type="date" value={filter.from} max={filter.to || undefined} onChange={e => setFilter({ ...filter, from: e.target.value })}/></label><label>结束日期<input type="date" value={filter.to} min={filter.from || undefined} onChange={e => setFilter({ ...filter, to: e.target.value })}/></label><button className="primary-btn" disabled={loading}>查询记录</button></form><Panel><div className="panel-head"><h3>身体指标记录</h3><span className="muted">符合条件 {total} 条，最多显示最近 200 条</span></div><div className="table-scroll"><table><thead><tr><th>老人</th><th>记录时间</th><th>心率（次/分）</th><th>血压（mmHg）</th><th>血氧（%）</th><th>体温（℃）</th><th>血糖（mmol/L）</th></tr></thead><tbody>{readings.map(r => <tr key={r.id}><td>{r.elderName}</td><td>{formatTime(r.time)}</td><td>{r.heart ?? '未测'}</td><td>{r.systolic != null ? `${r.systolic}/${r.diastolic}` : '未测'}</td><td>{r.oxygen ?? '未测'}</td><td>{r.temp ?? '未测'}</td><td>{r.glucose ?? '未测'}</td></tr>)}</tbody></table></div>{!readings.length && <Empty text="当前范围没有身体指标记录"/>}</Panel></>}
+    {page==='recipes'&&<><div className="toolbar"><p className="muted">管理发布内容。标签留空适用于全部已授权老人，多个慢性病标签用逗号分隔。</p><button className="primary-btn" onClick={()=>open('recipe')}><Plus size={18}/>新建食谱</button></div><div className="recipe-grid">{recipes.map(r=><Panel key={r.id}><img className="recipe-art" src="/ui/art/meal.png" alt="食谱插画"/><Pill good={r.published}>{r.published?'已发布':'草稿 / 已停用'}</Pill><h3>{r.title}</h3><p>{r.tags||'全部已授权老人'}</p><dl>{[['早餐',r.breakfast],['午餐',r.lunch],['晚餐',r.dinner]].map(([k,v])=><React.Fragment key={k}><dt>{k}</dt><dd>{v}</dd></React.Fragment>)}</dl><p className="muted">仅供参考 · {r.note}</p><button className="secondary-btn" onClick={()=>open('recipe',r)}><PencilSimple size={16}/>编辑与发布</button></Panel>)}</div>{!recipes.length&&<Panel><Empty text="暂无食谱，请新建并发布"/></Panel>}</>}
+    {page === 'audit' && <Panel><div className="table-scroll"><table><thead><tr><th>时间</th><th>操作账号</th><th>操作内容</th><th>对象类型</th><th>对象编号</th></tr></thead><tbody>{logs.map(l => <tr key={l.id}><td>{formatTime(l.createdAt)}</td><td>{l.operator}</td><td>{l.action}</td><td>{l.targetType === 'elder' ? '老人档案' : l.targetType==='recipe'?'食谱':'账号'}</td><td className="audit-id">{l.targetId}</td></tr>)}</tbody></table></div>{!logs.length && <Empty/>}</Panel>}
+    </div></div></main>
+
+    {message && <div className="toast" role="status"><ShieldCheck size={18}/>{message}</div>}
+    {modal && <div className="modal-backdrop"><section ref={dialogRef} onKeyDown={dialogKeys} className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div className="modal-head"><h2 id="modal-title">{modal.kind === 'account' ? modal.id ? '编辑账号与绑定' : '新建账号' : modal.kind === 'elder' ? modal.id ? '编辑老人档案' : '新建老人档案' : modal.kind==='recipe'?'食谱内容编辑':'重置账号密码'}</h2><button className="icon-button" aria-label="关闭对话框" disabled={busy} onClick={() => { setModal(null); setError(''); setForm({}); }}><X size={22}/></button></div><form onSubmit={save}><p className="form-note">{modal.kind === 'password' ? `为 ${form.label} 设置新密码，保存后该账号已有登录会话失效。` : '修改将保存到后台数据库。请只填写虚构演示信息。'}</p><div className="form-grid">
+    {modal.kind === 'account' && <><Field label="账号"><input required minLength={3} maxLength={32} disabled={!!modal.id} autoComplete="off" value={form.username} onChange={e => field('username', e.target.value)}/></Field><Field label="显示名称"><input required maxLength={40} value={form.displayName} onChange={e => field('displayName', e.target.value)}/></Field><Field label="角色"><select disabled={!!modal.id} value={form.role} onChange={e => setForm({ ...form, role: e.target.value, elderIds: [] })}>{Object.entries(roleNames).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></Field>{!modal.id && <Field label="初始密码（至少 10 位）"><input type="password" required minLength={10} maxLength={128} autoComplete="new-password" value={form.password} onChange={e => field('password', e.target.value)}/></Field>}{modal.id && <Field label="账号状态"><select disabled={modal.id === user.id} value={String(form.active)} onChange={e => field('active', e.target.value === 'true')}><option value="true">启用</option><option value="false">停用</option></select></Field>}{form.role === 'elder' && <Field label="本人老人档案（唯一）" full><select required value={form.elderIds[0] || ''} onChange={e => field('elderIds', e.target.value ? [e.target.value] : [])}><option value="">请选择档案</option>{elders.map(e => <option key={e.id} value={e.id}>{e.name} · {e.age} 岁</option>)}</select></Field>}{form.role === 'family' && <div className="full binding-box"><strong>绑定老人（可多选）</strong><p>请在核验授权后绑定。子女端只管理这些老人，不建立自己的健康档案。</p>{elders.map(e => <label className="checkbox" key={e.id}><input type="checkbox" checked={form.elderIds.includes(e.id)} onChange={event => field('elderIds', event.target.checked ? [...form.elderIds, e.id] : form.elderIds.filter(id => id !== e.id))}/>{e.name} · {e.age} 岁</label>)}{!elders.length && <p>请先新建老人档案。</p>}</div>}</>}
+    {modal.kind==='recipe'&&<><Field label="食谱名称" full><input required maxLength={80} value={form.title} onChange={e=>field('title',e.target.value)}/></Field><Field label="慢性病标签（可空）" full><input maxLength={120} value={form.tags} onChange={e=>field('tags',e.target.value)} placeholder="例如 高血压,糖尿病"/></Field>{[['breakfast','早餐'],['lunch','午餐'],['dinner','晚餐'],['note','参考说明']].map(([k,label])=><Field key={k} label={label} full><textarea required maxLength={500} value={form[k]} onChange={e=>field(k,e.target.value)}/></Field>)}<label className="checkbox full"><input type="checkbox" checked={form.published} onChange={e=>field('published',e.target.checked)}/>发布到老人和子女 App（取消勾选即停用）</label></>}
+    {modal.kind === 'elder' && <>{[['name', '姓名'], ['age', '年龄'], ['area', '所属社区'], ['address', '住址'], ['contact', '紧急联系人'], ['phone', '联系电话'], ['relation', '联系人关系']].map(([key, label]) => <Field key={key} label={label}><input required={['name', 'age', 'contact'].includes(key)} type={key === 'age' ? 'number' : 'text'} min={key === 'age' ? 1 : undefined} max={key === 'age' ? 120 : undefined} step={key === 'age' ? 1 : undefined} maxLength={key === 'address' ? 200 : key === 'phone' || key === 'relation' ? 30 : key === 'area' ? 80 : 40} value={form[key]} onChange={e => field(key, e.target.value)}/></Field>)}<Field label="性别"><select value={form.sex} onChange={e => field('sex', e.target.value)}>{['女', '男', '其他'].map(v => <option key={v}>{v}</option>)}</select></Field><Field label="慢性病与健康史" full><textarea rows={3} maxLength={1000} value={form.history} onChange={e => field('history', e.target.value)}/></Field><label className="checkbox full"><input type="checkbox" checked={form.consent} onChange={e => field('consent', e.target.checked)}/>已取得健康资料采集授权（演示登记）</label></>}
+    {modal.kind === 'password' && <>{modal.id === user.id && <Field label="当前密码" full><input type="password" required autoComplete="current-password" value={form.currentPassword} onChange={e => field('currentPassword', e.target.value)}/></Field>}<Field label="新密码（10～128 位）" full><input type="password" required minLength={10} maxLength={128} autoComplete="new-password" value={form.password} onChange={e => field('password', e.target.value)}/></Field></>}
+    </div>{error && <div className="error-banner" role="alert">{error}</div>}<div className="modal-actions"><button type="button" className="secondary-btn" disabled={busy} onClick={() => { setModal(null); setError(''); setForm({}); }}>取消</button><button type="submit" className="primary-btn" disabled={busy}>{busy ? '正在保存…' : '保存'}</button></div></form></section></div>}
   </div>;
 }
-function Stat({icon:Icon,label,value,suffix,note,alert}){return <Panel className="stat"><div className="stat-icon"><Icon size={24} weight="light"/></div><span>{label}</span><div className="stat-value">{value}<small>{suffix}</small></div><p className={alert?'attention':''}>{note}</p></Panel>}
-function Vital({icon:Icon,name,value,unit,range}){return <Panel className="vital"><div className="vital-top"><span>{name}</span><Icon size={23} weight="light"/></div><div className="vital-value">{value??'--'}<small>{unit}</small></div><p>{range}</p></Panel>}
-
 createRoot(document.getElementById('root')).render(<App/>);
