@@ -1,0 +1,11 @@
+CREATE TABLE IF NOT EXISTS recipes (
+ id TEXT PRIMARY KEY,
+ title TEXT NOT NULL,
+ tags TEXT NOT NULL,
+ breakfast TEXT NOT NULL,
+ lunch TEXT NOT NULL,
+ dinner TEXT NOT NULL,
+ note TEXT NOT NULL,
+ published INTEGER NOT NULL DEFAULT 0,
+ updated_at TEXT NOT NULL
+);

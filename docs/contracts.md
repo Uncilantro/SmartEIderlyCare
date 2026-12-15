@@ -1,5 +1,7 @@
 # 当前接口与数据库
 
+> 开发版已改为管理员后台，当前接口见 [后台接口契约](admin-contracts.md)。下面仅保留 v1.0.0 历史；旧 state、readings 写入、elders、设备、规则、reset、alerts 路由均已移除，不得继续据此调用。老人和子女通过[移动接口](mobile.md)登录。
+
 依据本机db41f66的server.mjs、schema.sql整理。请求使用application/json。修改字段前先与调用方确认并更新本文。
 
 | 方法与路径 | 输入及行为 | 成功响应 |

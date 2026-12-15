@@ -1,5 +1,21 @@
 # 知颐 智慧养老健康平台
 
+## 当前开发版：管理员后台
+
+演示联调可执行 `npm run demo`，访问 http://127.0.0.1:3309/ 。使用独立 .local/integration.sqlite，首次建立 demo_admin、demo_elder、demo_child，初始密码 DemoCare2026!。常规 npm start 无默认账号。完整运行及已验证边界见[双端联调](../docs/mobile.md)。
+
+Web 是管理员专用 CMS，六个页面：后台概览、账号与绑定、老人档案、身体指标记录、食谱内容、操作日志。食谱支持草稿、编辑、发布和下架，已发布适用内容在 App 同步。移除前台角色切换、设备、模拟上报、旧预警处置及清库入口；App 已接入[移动接口](../docs/mobile.md)。
+
+在本目录执行 npm ci、npm run build、npm start，访问 http://127.0.0.1:3001/ 。首次访问创建自己的管理员（账号3—32位、密码10—128位，无默认密码）。老年端/子女账号不能登录后台。开发仍使用 npm run dev。管理员可以管理账号、重置密码、启停与绑定，不能查看原密码。
+
+数据库仍为database/zhiyi.sqlite；启动增量执行database/admin-schema.sql、mobile.sql、recipes.sql，不清空原数据。新数据库不再复制demo-seed.sqlite，只初始化虚构档案及指标，不初始化硬件或通用账号。DB_PATH可指定独立数据库；不要把实际账号/密码或运行库提交Git。
+
+测试：npm test（临时库、自动清理，不操作个人运行库）。新接口见 [后台契约](../docs/admin-contracts.md)，新需求见 [软件需求说明书v1.1.0](../docs/requirements.md)。管理页面可查询现有指标；App 支持指标录入、用药提醒、参考食谱和自动老年模式，小康语音助手延后。
+
+当前只绑定本机127.0.0.1，非公开部署方案。身体指标最多显示最近200条，日志最多100条，页面提供手动刷新。管理员登录采用会话Cookie，密码scrypt哈希；无自助忘记密码流程，管理员可为其他账号重置密码。
+
+## v1.0.0 发布历史（以下入口与接口不再适用于开发版）
+
 根据课程项目《智慧养老系统软件需求说明书》制作的本地全栈演示版。`src/` 是 React 前端，`server/` 是 Node.js API，`database/demo-seed.sqlite` 是随仓库提供的 SQLite 示例库。首次运行时会复制为 `database/zhiyi.sqlite`，后续操作写入该运行库。演示人物和监测数据均为虚构。
 
 ## 一键运行

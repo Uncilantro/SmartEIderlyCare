@@ -1,4 +1,12 @@
-# 智慧养老系统 · v1.0.0
+# 智慧养老系统 · v1.1.0
+
+## v1.1.0：鸿蒙 App 与 Web CMS 管理员端
+
+最新范围见 [软件需求说明书 v1.1.0](docs/requirements.md)。Web 已改为管理员后台：首次访问设置自己的管理员账号（无默认密码），管理账号/密码/启停、老人与子女绑定、档案与指标查询。App 已实现老年模式、分时用药提醒和参考食谱，启动见[鸿蒙联调](docs/mobile.md)，子女仅管理绑定老人的资料。删除硬件需求；小康语音助手延后。
+
+本版本同时包含移动端、Web CMS、Node.js 后端和 SQLite 增量建表脚本。新增食谱内容创建、编辑、发布与下架，已发布适用内容同步到 App；双端使用青绿暖白与玻璃效果，并接入项目 UI 素材。详细变更见 [CHANGELOG](CHANGELOG.md) 和 [v1.1.0 发布说明](docs/release-1.1.0.md)。当前启动与验收见 [web/README.md](web/README.md)。
+
+最新需求以 [软件需求说明书](docs/requirements.md) 为准；根目录原 Word 文档为旧版历史，不代表 v1.1.0 已实现范围。
 
 统一仓库：https://github.com/Uncilantro/SmartEIderlyCare
 
@@ -14,7 +22,7 @@
 
 ```powershell
 New-Item -ItemType Directory -Force D:/Projects | Out-Null
-git clone https://github.com/Uncilantro/SmartEIderlyCare.git D:/Projects/SmartEIderlyCare
+git clone --branch v1.1.0 https://github.com/Uncilantro/SmartEIderlyCare.git D:/Projects/SmartEIderlyCare
 cd D:/Projects/SmartEIderlyCare/web
 npm ci
 npm run build
