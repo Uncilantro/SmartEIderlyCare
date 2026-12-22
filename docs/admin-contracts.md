@@ -1,21 +1,37 @@
 # Web 后台接口契约
 
-更新：2026-12-15，开发中未发布。所有请求/响应为 JSON，失败返回 `{ "error": "可读说明" }`。除健康检查、初始化状态和登录外，均需管理员 Cookie 会话。旧接口已经移除，见 [历史接口](contracts.md)。
+## 文章插画
+
+文章接口返回 cover 图库键，空串表示不配图。客户端通过 /ui/guides/{cover}.jpg 加载。管理员保存时省略 cover 则保留原设置，空串移除封面。新表 recipe_covers 存放显式选择，原文章不需回填；回退可保留该表。
+
+## 食谱与健康科普
+
+仅管理员可 POST /api/admin/recipes 和 PATCH /api/admin/recipes/:id。栏目 category 与慢病可见标签 tags 分开。article 正文最多 4000 字，source 最多 500 字，可只写正文，也可填写完整三餐。published 为 false 时不向 App 下发。POST /api/admin/recipes/import 在事务内按固定 ID 补齐未导入的文章并记录审计，不覆盖已有编辑或下架状态。
+
+## 固定管理员与概览更新
+
+仅固定 admin 账号可登录 CMS。启动时使用本机 web/.env 的 CARE_ADMIN_PASSWORD 初始化或同步该账号，前端及接口禁止新增或修改管理员，移动端注册不变。后台 accounts 返回 usage，依据现存记录对指标录入、计划创建、服药确认、提问账号及已绑定子女分别去重。新增趋势按北京时间统计移动账号。readings 返回 actorId 标记操作账号。食谱按授权、启用状态和病史标签显示适用账号，未统计阅读次数。
+
+## 子女关联的并发修改
+
+CMS 修改子女绑定列表时，随 elderIds 提交打开编辑器时的 expectedElderIds 数组。后端发现当前关联与快照不同则返回 409，刷新并核对后再提交。窗口重新获得焦点时，空闲且未编辑的页面会刷新。
+
+更新：2026-12-15，开发中未发布。所有请求/响应为 JSON，失败返回 `{ "error": "可读说明" }`。除健康检查、初始化状态和登录外，均需管理员 Cookie 会话。旧接口已经移除，见 [接口总入口](contracts.md)。
 
 ## 身份与账号
 
 | 方法与路径 | 输入/行为 | 成功响应 |
 |---|---|---|
 | GET /api/health | 服务状态 | `{ok:true}` |
-| GET /api/auth/status | 是否需要首位管理员 | `{needsSetup:boolean}` |
-| POST /api/auth/setup | username、displayName、password；仅无管理员时开放 | 201，`{user}`，建立会话 |
+| GET /api/auth/status | 兼容状态查询 | `{needsSetup:false}` |
+| POST /api/auth/setup | 已移除 | 404 |
 | POST /api/auth/login | username、password；仅admin | `{user}`，建立会话 |
 | GET /api/auth/me | 当前有效管理员 | `{user}` |
 | POST /api/auth/logout | 空对象 | `{ok:true}`，撤销会话 |
-| GET /api/admin/accounts | 全部账号 | `{accounts:[Account]}` |
-| POST /api/admin/accounts | username、displayName、password、role、elderIds | 201，`{account:Account}` |
+| GET /api/admin/accounts | 全部账号 | `{accounts:[Account],usage}` |
+| POST /api/admin/accounts | username、displayName、password、role（仅 elder 或 family）、elderIds | 201，`{account:Account}` |
 | PATCH /api/admin/accounts/:id | displayName、active布尔值、elderIds数组；均须提供 | `{account:Account}` |
-| PATCH /api/admin/accounts/:id/password | password；改自己需currentPassword | `{ok:true,requiresLogin:boolean}` |
+| PATCH /api/admin/accounts/:id/password | 仅可重置移动账号密码 | `{ok:true,requiresLogin:boolean}` |
 
 Account字段：`id,username,displayName,role,active,createdAt,elderIds`。role：admin/elder/family，分别为系统管理员、老人、子女。账号名称大小写不敏感，3—32位字母数字下划线点短横线，首字符不含点和短横线；密码10—128位，不能全为空格。
 
@@ -29,7 +45,7 @@ Account字段：`id,username,displayName,role,active,createdAt,elderIds`。role�
 
 密码使用独立盐和scrypt哈希；接口不返回原密码、哈希或盐。会话使用随机令牌，服务端仅保存SHA256摘要，Cookie设置HttpOnly、SameSite=Strict，有效期8小时。当前只用于HTTP本机开发；公网HTTPS/Secure Cookie及部署配置尚未实现。
 
-写请求要求application/json；拒绝浏览器跨站来源，Host仅接受localhost/127.0.0.1。登录与初始化共用同来源每分钟10次限流。初始化无内置通用密码，不允许重复初始化。
+写请求要求application/json；拒绝浏览器跨站来源，Host仅接受localhost/127.0.0.1。登录按来源每分钟限 10 次。管理员配置仅在服务启动时同步。
 
 ## 档案、记录与审计
 
@@ -41,7 +57,7 @@ Account字段：`id,username,displayName,role,active,createdAt,elderIds`。role�
 | GET /api/admin/readings | 可选elderId、from、to（YYYY-MM-DD，含首尾） | `{readings:[Reading],total,limit:200}` |
 | GET /api/admin/audit | 最近100条 | `{logs:[Audit]}` |
 
-Elder：`id,name,age,sex,area,address,contact,phone,history,consent,relation`；age为1—120整数（兼容表单数字字符串），sex为男/女/其他，consent为布尔值，name/contact必填，其余文本可为空字符串。姓名/联系人最多40字符、社区80、住址200、健康史1000、电话和关系30。采集授权可为false，子女关系须在核验授权后由管理员登记；当前无电子授权证据工作流。
+Elder：`id,name,age,sex,area,address,contact,phone,history,consent,relation`；age为1—120整数（兼容表单数字字符串），sex为男/女/其他，consent为布尔值，name/contact必填，其余文本可为空字符串。姓名/联系人最多40字符、社区80、住址200、健康史1000、电话和关系30。采集授权可为false，子女可凭老人签发的有效绑定码自助绑定，管理员仍可维护或解除关系；当前无电子授权证据工作流。
 
 Reading：`id,elderId,elderName,time,heart,systolic,diastolic,oxygen,temp,glucose`。含鸿蒙录入的单项记录，未测字段为 null。按北京时间筛选。见[移动接口](mobile.md)。
 
@@ -49,12 +65,18 @@ Audit：`id,operator,action,targetType,targetId,createdAt`。记录账号创建�
 
 错误状态码：参数非法400、未登录/失效401、权限/跨站403、资源不存在404、重复账号/绑定/重复初始化409、请求过大413、Content-Type错误415、登录限流429。内部错误500不向前端暴露数据库细节。
 
-## 数据兼容与回滚
+## 数据库
 
-沿用schema.sql现有表，增量执行admin-schema.sql，新增accounts、account_elders、admin_sessions、admin_audit。旧运行库不清空，不迁入鸿蒙Preferences；不再复制示例库，新库只写虚构档案和指标种子。原有硬件/告警表及其数据保留为历史，不由新接口暴露。
-
-回滚可停止服务后切回旧代码，新增表不影响旧代码读取；旧代码缺少后台鉴权，不应当作新版后台继续运行。迁移前可将个人库备份到Git之外。测试只使用系统临时目录独立数据库，正常启动才会给个人运行库增加后台表。
+当前使用MySQL，唯一有效DDL为web/database/mysql.sql，首次初始化固定管理员，不创建业务样本。旧SQLite备份离线保留，不自动迁移。修改表结构须另附迁移/回滚方案，不可直接用旧代码读取当前MySQL。测试在单独care_test_*库运行并清理，详见setup.md。
 
 ## CMS 食谱管理（2026-12-15）
 
-Web 仅管理员可登录，老人和子女使用 App。GET /api/admin/recipes 返回 {recipes:Recipe[]}；POST /api/admin/recipes 创建，PATCH /api/admin/recipes/:id 编辑，均需管理员会话与同源请求。字段 title（1—80）、tags（0—120，英文或中文逗号分隔）、breakfast/lunch/dinner/note（各1—500）、published（布尔值）。创建201、编辑200返回 {ok:true}，不存在404。草稿不向移动端开放，取消发布即下架。创建/修改/发布写审计。recipes.sql 为幂等新增表，不删除旧数据。食谱匹配与移动接口见 mobile.md。
+Web 仅管理员可登录，老人和子女使用 App。GET /api/admin/recipes 返回 {recipes:Recipe[]}；POST /api/admin/recipes 创建，PATCH /api/admin/recipes/:id 编辑，均需管理员会话与同源请求。字段 title（1—80）、tags（0—120，英文或中文逗号分隔）、breakfast/lunch/dinner/note（各1—500）、published（布尔值）。创建201、编辑200返回 {ok:true}，不存在404。草稿不向移动端开放，取消发布即下架。创建/修改/发布写审计。recipes表定义已统一到mysql.sql。食谱匹配与移动接口见 mobile.md。
+
+## 开发迭代：小康代理
+
+移动问答新增POST /api/mobile/assistant，鉴权、限流、请求/响应及配置见[移动接口](mobile.md)。管理员CMS不提供密钥填写或查看接口；密钥由服务器环境维护，无数据库表变化。
+
+## v1.2.0
+
+MySQL中新增assistant_drafts及assistant_messages；确认后的指标与手工录入共享measurements/all_readings，由现有CMS指标接口查询。确认助手录入写入后台审计。移动接口及错误码见mobile.md。

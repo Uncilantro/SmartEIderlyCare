@@ -15,3 +15,6 @@ web/database/zhiyi.sqlite
 .env
 .env.*
 !.env.example
+
+# 个人旧运行库与数据库备份
+web/database/*.sqlite

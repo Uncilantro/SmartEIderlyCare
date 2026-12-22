@@ -8,6 +8,10 @@ export default class EntryAbility extends UIAbility {
     windowStage.loadContent('pages/Index');
   }
 
+  onBackground(): void {
+    this.context.eventHub.emit('appBackground');
+  }
+
   // 应用销毁时由系统回收页面资源。
   onDestroy(): void {
   }

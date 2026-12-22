@@ -5,9 +5,10 @@ import { fileURLToPath } from 'node:url';
 import { createAdminApi } from './admin.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+if(fs.existsSync(path.join(root,'.env')))process.loadEnvFile(path.join(root,'.env'));
 const port = Number(process.env.PORT || 3001);
-const api = createAdminApi(root);
-const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+const api = await createAdminApi(root);
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.ico': 'image/x-icon' };
 
 const server = http.createServer(async (req, res) => {
   try {
@@ -28,10 +29,10 @@ const server = http.createServer(async (req, res) => {
     stream.pipe(res);
   } catch (error) {
     api.error(res, error.status || 500, error.status ? error.message : '服务器内部错误');
-    if (!error.status) console.error(error);
+    if (!error.status) console.error('后端错误',error.code||'UNEXPECTED');
   }
 });
 server.listen(port, '127.0.0.1', () => console.log(`知颐管理后台：http://127.0.0.1:${server.address().port}`));
-function stop() { server.close(() => { api.close(); process.exit(0); }); }
+function stop() { server.close(async () => { await api.close(); process.exit(0); }); }
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);

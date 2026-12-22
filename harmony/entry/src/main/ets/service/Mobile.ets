@@ -19,8 +19,29 @@ export class Snapshot {
   plans:Plan[]=[]
 }
 export interface Login { token:string; name:string; role:string }
+export interface Invite { code:string; expiresAt:string }
+export interface InviteStatus { active:boolean; expiresAt?:string }
+export interface RevokeResult { revoked:boolean }
+export interface Binding { ok:boolean; elderId:string }
+export class RegistrationProfile {
+  age:number=0
+  sex:string='女'
+  contact:string=''
+  phone:string=''
+  consent:boolean=false
+}
 interface Failure { error:string }
 export class Payload {
+  query?:string
+  cursor?:string
+  category?:string
+  limit?:number
+  role?:string
+  displayName?:string
+  profile?:RegistrationProfile
+  code?:string
+  draftId?:string
+  message?:string
   elderId:string=''
   username?:string
   password?:string
@@ -39,16 +60,17 @@ export class Payload {
   day?:string
   slot?:string
 }
+export const serviceOrigin:string='http://127.0.0.1:3001'
 export async function post(route:string, data:Payload, token:string):Promise<string>{
   const client=http.createHttp()
   try {
-    const response=await client.request('http://127.0.0.1:3001/api/mobile/'+route,{
+    const response=await client.request(serviceOrigin+'/api/mobile/'+route,{
       method:http.RequestMethod.POST, header:{'Content-Type':'application/json','Authorization':'Bearer '+token},
-      extraData:JSON.stringify(data),connectTimeout:4000,readTimeout:7000
+      extraData:JSON.stringify(data),connectTimeout:4000,readTimeout:route==='assistant'?35000:7000
     })
     const raw=response.result as string
-    if(response.responseCode===401 && route!=='login') throw new Error('登录已失效，请重新登录')
-    if(response.responseCode!==200){
+    if(response.responseCode===401 && route!=='login' && route!=='register') throw new Error('登录已失效，请重新登录')
+    if(response.responseCode<200||response.responseCode>=300){
       let message='服务暂不可用，请稍后重试'
       try { message=(JSON.parse(raw) as Failure).error||message } catch (_) {}
       throw new Error(message)
@@ -92,5 +114,10 @@ export function measurement(r:Reading):string{
   return items.join('   ')
 }
 
-export interface Recipe { id:string; title:string; breakfast:string; lunch:string; dinner:string; note:string }
-export interface RecipeResponse { recipes:Recipe[] }
+export interface Recipe { cover?:string; category:string; article:string; source:string; updated_at:string; id:string; title:string; breakfast:string; lunch:string; dinner:string; note:string }
+export interface RecipeResponse { recipes:Recipe[]; nextCursor:string }
+
+export interface AssistantReply { answer:string; truncated:boolean; draftId?:string; draftSummary?:string }
+
+export interface ChatMessage { id:string; role:string; content:string; created_at:string }
+export interface ChatHistory { messages:ChatMessage[] }

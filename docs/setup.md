@@ -1,75 +1,54 @@
 # 启动与跨电脑协作
 
-## 当前开发版 Web 后台
+## 食谱与健康科普
 
-在 web 执行 npm ci、npm run build、npm start，访问 http://127.0.0.1:3001/ 。没有管理员时页面提示创建首位管理员；账号3—32位，密码10—128位，之后仅管理员可进入后台，无默认密码。开发模式仍使用 npm run dev，建议保持 Vite 5173 端口。
+新环境启动后，由固定管理员在“食谱与科普”点击“导入默认科普”发布 12 篇内置内容。重复导入不修改已有文章。移动端仍需要登录并关联已授权档案。
 
-旧 /api/state、设备、模拟上报、规则写入与 /api/reset 已移除；以下恢复演示数据说明仅指 v1.0.0 历史。新接口见 contracts.md。DB_PATH 可指定独立 SQLite（用于测试/隔离联调），默认仍为 web/database/zhiyi.sqlite；启动只增加后台表，不删除旧数据。新库只初始化虚构档案和指标，无默认账号或设备样本。
+当前版本为1.3.0。Node.js 22.13+的22.x，MySQL 8.0+（本机9.1），鸿蒙默认DevEco6.0/API20。当前数据库是 MySQL；DB_PATH、SQLite及 npm run demo 已停用，无样本和默认密码。
 
-后台只监听127.0.0.1，模拟器按[鸿蒙联调](mobile.md)配置反向映射，未部署公网。测试在 web 执行 npm test，自动使用并清理系统临时目录的独立数据库，不使用个人运行库。
+## 数据库与后端
 
-## 新电脑取得项目
+1. 安装并启动 MySQL。通过 Navicat 或 MySQL 客户端创建空库 smart_elderly_care，字符集 utf8mb4、排序规则 utf8mb4_unicode_ci。
+2. 创建专用数据库用户，授权此业务库；应用不使用 root。自动建表需此库的建表/建视图及读写权限，不需要全局管理权限。
+3. 复制 web/.env.example 为 web/.env，填写 DB_HOST、DB_PORT、DB_NAME、DB_USER、DB_PASSWORD。需要TLS时填写受信CA文件路径 DB_SSL_CA。密钥仅存在本机忽略文件。
+4. 在 web 执行 npm ci、npm run build、npm start。默认 http://127.0.0.1:3001/ ，开发模式 npm run dev，Vite 5173代理后端3001。
+5. Web 仅允许固定账号 `admin` 登录。启动前在本机 `web/.env` 设置 `CARE_ADMIN_PASSWORD`（10 到 128 位），启动时同步密码并使旧密码对应的会话失效。请勿提交 .env。App 登录页可点“注册账号”选择身份。老人注册时建立本人档案，在“我的”生成并复制绑定码。子女可在注册时或登录后凭码绑定，无需管理员审核。首次初始化仅配置管理员，食谱需管理员创建并发布后才可被App查询。
 
-每人使用自己的 GitHub 账号，由仓库管理者分配权限，不互传密码或Token。
+数据库不存在或不可用会阻止启动，不自动创建样本或切换数据库。建表以 web/database/mysql.sql 为准；旧库不自动迁移或导入。个人旧文件和备份不删除、不参与运行。跨电脑共享数据必须配置为同一已授权后端，复制源码不等于同步数据库。
+
+## 本机当前运行（2026-12-15）
+
+本机原MySQL91服务未改动；因当前进程无服务启动权限，使用已安装的 mysqld 在独立目录 D:/HarmonyNext/MySQLCare 启动实例，地址127.0.0.1:3307。数据库 smart_elderly_care，应用用户 care_app。密码在本机 web/.env，管理凭据在Git忽略的.local/mysql-admin.json，均不上传。首次建库不写入样本，已有账号保留。
+
+重新启动此已初始化实例可在 web 执行：
 
 ```powershell
-New-Item -ItemType Directory -Force D:/Projects | Out-Null
-git clone https://github.com/Uncilantro/SmartEIderlyCare.git D:/Projects/SmartEIderlyCare
-cd D:/Projects/SmartEIderlyCare/web
-node -v
-npm ci
-npm run build
+./scripts/start-mysql.ps1
+$env:PORT='3309'
 npm start
 ```
 
-沿用仓库运行要求：Node.js 22.13或更新的22.x版本，需要支持node:sqlite。npm ci使用现有package-lock.json安装依赖。上述流程依据已有脚本整理，本次未在另一台电脑实测。
+先确认3307未被已有实例占用，不重复启动。本脚本只启动实例，不初始化数据目录、不创建用户或重置密码。Web当前访问 http://127.0.0.1:3309/ ，App设备3001映射电脑3309。关闭本轮终端/电脑后需重新启动服务。
 
-浏览器打开 http://127.0.0.1:3001/ 。终端保持开启，Ctrl+C停止。Windows也可使用web/启动演示.bat。
+Navicat已打开；如需查看，手动新建MySQL连接，主机127.0.0.1、端口3307、用户care_app，密码从本机.env填写，TLS使用同一CA。Navicat窗口已打开不等于自动保存了连接或密码。
 
-开发时在web执行npm run dev，同时启动后端和Vite。前端通常为5173端口，冲突时以终端输出为准；/api由Vite转发到本机3001。npm start使用dist，改完前端后需要重新build才能看到变化。
+## 鸿蒙
 
-## 两台电脑的数据与地址
-
-建议各自启动完整项目，用相同提交和演示样本复现问题。127.0.0.1指向各自电脑，不是另一位成员的电脑。
-
-现有后端和Vite均只绑定本地地址，直接发送本机URL不能让对方访问。需要共享在线环境时，另开部署任务，确定服务器、认证及数据库，不将当前无认证原型直接暴露公网。
-
-| 文件 | 是否共享 |
-|---|---|
-| database/schema.sql | 共享建表定义 |
-| database/demo-seed.sqlite | 共享虚构示例库 |
-| database/zhiyi.sqlite | 各自首次运行生成，已被Git忽略 |
-
-同步代码不会同步两边新增的老人和预警。不要合并或覆盖对方的SQLite运行库；复现问题应提供虚构输入、操作步骤、预期和实际结果。统一示例数据需单独评审种子库或初始化代码变更。
-
-“恢复演示数据”和POST /api/reset会清空当前运行数据并恢复样本，仅在该环境数据可丢弃时使用。
-
-## 每次开发
-
-先确认工作区清洁；已有未提交改动先妥善保存，不直接覆盖。以下分支名为示例。
+DevEco打开harmony并选择API20模拟器。SDK及签名各自配置，不提交。在PowerShell按实际路径执行：
 
 ```powershell
-git status
-git switch main
-git pull --ff-only origin main
-git switch -c feature/chenhaozheng-alert-filter
+$careHdc='C:/Program Files/Huawei/DevEco Studio/sdk/default/openharmony/toolchains/hdc.exe'
+& $careHdc list targets
+& $careHdc fport ls
+& $careHdc rport tcp:3001 tcp:3309
 ```
 
-登记任务、负责人、拟修改文件和验收条件，再开发。完成后逐个暂存本任务文件、提交并推送自己的功能分支，创建GitHub合并请求，由另一位成员检查后合并。团队确认此流程后采用。
+最后一条适用于本机3309；后端使用默认端口时改为tcp:3001。先核对已有映射，不覆盖其他任务的映射。App地址固定127.0.0.1:3001。运行 entry 后可直接注册或使用已有老人、子女账号登录。
 
-```powershell
-# 按实际修改选择文件，不无差别暂存全部目录
-git add docs/handoff.md
-git commit -m "docs: 更新任务交接"
-git push -u origin feature/chenhaozheng-alert-filter
-```
+## 验证和协作
 
-pull不能快进时先检查分叉，不使用强制推送或reset --hard覆盖同伴成果。主分支合并后，大家在清洁工作区更新代码，并重新安装必要依赖、构建。
+npm test：4项模型适配单测+1项真实MySQL隔离库集成测试。集成测试需要可创建/删除测试数据库的独立测试管理凭据 TEST_DB_ADMIN_USER / TEST_DB_ADMIN_PASSWORD；本机自动读取忽略的.local/mysql-admin.json。未配置时该项明确跳过。测试创建care_test_*空库，写入测试夹具并在结束后删除，不使用业务库。生产运行不使用测试规划器或夹具。
 
-## 常见排查
+修改前检查git status、分支和remote，保留未提交修改。每人个人分支+PR，不强推、不覆盖他人库，不同步真实健康数据和凭据。共享接口变动更新contracts/mobile/admin-contracts及handoff；需要对比问题时提供脱敏操作步骤和错误，不能提交运行库。发布前再次核查.env、签名和数据库文件未进入暂存区。
 
-- node:sqlite报错：核对node -v及实际Node路径。
-- 端口冲突：确认占用服务，避免随意结束其他进程；开发代理默认指向3001。
-- 页面旧：重新build，确认不是打开旧交付包。
-- 数据不同：先比对提交号，再确认运行样本；个人数据库不自动同步。
-- 接口报错：交接状态码、脱敏请求和后端输出。
+常见问题：页面旧需重新build；数据库报错核对MySQL进程/端口/授权/TLS；App连接失败检查设备映射和后端；401需要用有效账号重新登录。日志不得输出密钥或含健康内容的SQL参数。

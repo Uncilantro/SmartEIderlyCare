@@ -1,50 +1,29 @@
-# 智慧养老系统 · v1.1.0
+# 智慧养老系统 · v1.3.0
 
-## v1.1.0：鸿蒙 App 与 Web CMS 管理员端
+[v1.3.0 版本说明](docs/release-1.3.0.md) · [Windows 启动说明](docs/setup.md)
 
-最新范围见 [软件需求说明书 v1.1.0](docs/requirements.md)。Web 已改为管理员后台：首次访问设置自己的管理员账号（无默认密码），管理账号/密码/启停、老人与子女绑定、档案与指标查询。App 已实现老年模式、分时用药提醒和参考食谱，启动见[鸿蒙联调](docs/mobile.md)，子女仅管理绑定老人的资料。删除硬件需求；小康语音助手延后。
+角色只有老人、子女、系统管理员。老人和子女使用鸿蒙 App，管理员使用 Web CMS 管理账号、密码、绑定、档案、指标及食谱。两端通过 Node.js API 共享 MySQL 数据。首次启动仅初始化管理员，管理员可导入 12 篇饮食科普。
 
-本版本同时包含移动端、Web CMS、Node.js 后端和 SQLite 增量建表脚本。新增食谱内容创建、编辑、发布与下架，已发布适用内容同步到 App；双端使用青绿暖白与玻璃效果，并接入项目 UI 素材。详细变更见 [CHANGELOG](CHANGELOG.md) 和 [v1.1.0 发布说明](docs/release-1.1.0.md)。当前启动与验收见 [web/README.md](web/README.md)。
+App 支持手工指标录入、每日分时用药计划与本人打卡、已发布参考食谱、自动大字模式，以及首页小康语音/文字助手。小康支持查询历史指标和食谱、准备指标草稿并经确认保存；对话按账号和老人隔离。Core Speech Kit 负责 ASR/TTS，DeepSeek 由后端调用。食谱支持按栏目和关键词检索，点击卡片进入大字详情，每批最多 5 篇。
 
-最新需求以 [软件需求说明书](docs/requirements.md) 为准；根目录原 Word 文档为旧版历史，不代表 v1.1.0 已实现范围。
+| 目录 | 内容 |
+|---|---|
+| web/ | React/Vite CMS、Node.js API、MySQL 建表定义与测试 |
+| harmony/ | ArkTS/ArkUI App，默认 DevEco 6.0 / API20，保留 API24 配置 |
+| docs/ | 需求、接口、启动及协作交接 |
 
-统一仓库：https://github.com/Uncilantro/SmartEIderlyCare
-
-本仓库整合知颐Web演示端和社区智慧养老鸿蒙App。原Gitee仓库作为历史来源，后续协作使用本仓库。项目用于课程演示，使用虚构样本。
-
-## 目录与运行
-
-| 目录 | 内容 | 启动 |
-|---|---|---|
-| web/ | React前端、Node.js后端、SQLite结构及示例库 | Node.js 22.13+的22.x，执行下方命令 |
-| harmony/ | ArkTS/ArkUI鸿蒙App源码及SQL设计文件 | DevEco打开该目录，选择API20模拟器运行 |
-| docs/ | 协作知识库、接口、任务交接和成员接手提示词 | 从docs/README.md开始 |
+先按[启动说明](docs/setup.md)配置 MySQL 与 web/.env，再在 web 执行：
 
 ```powershell
-New-Item -ItemType Directory -Force D:/Projects | Out-Null
-git clone --branch v1.1.0 https://github.com/Uncilantro/SmartEIderlyCare.git D:/Projects/SmartEIderlyCare
-cd D:/Projects/SmartEIderlyCare/web
 npm ci
 npm run build
 npm start
 ```
 
-打开 http://127.0.0.1:3001/ 。开发模式使用npm run dev。
+默认访问 http://127.0.0.1:3001/ ，Web 仅允许固定账号 `admin` 登录。启动前在本机 `web/.env` 设置 `CARE_ADMIN_PASSWORD`（10 到 128 位），启动时同步密码并使旧密码对应的会话失效。请勿提交 .env。App 登录页可点“注册账号”选择身份。老人注册时建立本人档案，在“我的”生成并复制绑定码。子女可在注册时或登录后凭码绑定，无需管理员审核。App 联调见[移动接口与运行](docs/mobile.md)。本机当前端口与验收见[交接记录](docs/handoff.md)。
 
-鸿蒙端当前配置适配本机DevEco 6.0 / API20，已完成编译、模拟器安装与Ability启动。原交付的6.1.1/API24配置位于harmony/compatibility/api24，恢复方法见该目录说明；API24未在本机验证。签名和SDK路径由每位成员本机配置，不随仓库共享。
+当前唯一业务数据库定义为 [mysql.sql](web/database/mysql.sql)。App 不保存 Preferences、SQLite、离线健康记录或持久登录令牌。旧私人运行库不会自动导入；备份文件保持离线，不参与新运行。Git 仅同步代码和表结构，不同步个人数据库、密码、签名或健康资料。
 
-## v1.0.0边界
+统一仓库：[GitHub](https://github.com/Uncilantro/SmartEIderlyCare)。组员用个人分支和 PR 协作，先读 [AGENTS.md](AGENTS.md)、[知识库](docs/README.md)、[需求说明书](docs/requirements.md)和[任务交接](docs/handoff.md)。旧 Gitee 已停用。Web 图标许可见 web/PHOSPHOR-LICENSE.txt。
 
-- Web使用Node.js API和SQLite；鸿蒙App目前使用Preferences持久化，database中的SQL是设计文件，并未自动建库。
-- 两端尚未通过后端共享数据；不能把本版本描述为已完成App与Web数据库联通。
-- Web角色切换、设备和通知是演示；App本地演示登录不等于服务端鉴权。无真实医疗设备、短信或支付接入。
-- 鸿蒙演示账号elder / 123456、family / 123456、admin / 123456，仅用于本地虚构样本。
-- Web的zhiyi.sqlite为各自运行库，不提交；示例库demo-seed.sqlite随仓库提供。不同电脑的数据不会自动同步。
-
-## 协作入口
-
-先读[知识库](docs/README.md)、[成员与AI接手指南](docs/join.md)和[任务交接](docs/handoff.md)。AI先读[AGENTS.md](AGENTS.md)。
-
-当前仓库属于个人账号Uncilantro，不属于Organization。写入协作需要所有者邀请成员的GitHub用户名；有独立组织时，再由管理员发组织/团队邀请。克隆仓库不会自动加入组织。
-
-Web图标许可见web/PHOSPHOR-LICENSE.txt；当前没有为整个项目新增开源许可证。原始来源说明见各端README。
+变更与验收：[CHANGELOG](CHANGELOG.md)、[v1.3.0](docs/release-1.3.0.md)。历史发布说明仅描述各自版本，不作为当前启动依据。

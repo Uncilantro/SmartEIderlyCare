@@ -1,6 +1,16 @@
 {
   "string": [
-    { "name": "module_desc", "value": "社区智慧养老服务平台" },
-    { "name": "EntryAbility_desc", "value": "社区智慧养老应用入口" }
+    {
+      "name": "module_desc",
+      "value": "社区智慧养老服务平台"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "社区智慧养老应用入口"
+    },
+    {
+      "name": "microphone_reason",
+      "value": "用于您点击小康说话时，将语音转换为可确认的文字。"
+    }
   ]
 }

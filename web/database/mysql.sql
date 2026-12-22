@@ -1,0 +1,47 @@
+CREATE TABLE IF NOT EXISTS elders (
+ id VARCHAR(80) PRIMARY KEY,name VARCHAR(40) NOT NULL,age INT NOT NULL,sex VARCHAR(8) NOT NULL,
+ area VARCHAR(80) NOT NULL,address VARCHAR(200) NOT NULL,contact VARCHAR(40) NOT NULL,
+ phone VARCHAR(30) NOT NULL,history TEXT NOT NULL,device_id VARCHAR(80) NOT NULL DEFAULT '',
+ consent TINYINT NOT NULL,relation VARCHAR(30) NOT NULL
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS accounts (
+ id VARCHAR(80) PRIMARY KEY,username VARCHAR(32) NOT NULL UNIQUE,display_name VARCHAR(40) NOT NULL,
+ role VARCHAR(12) NOT NULL,active TINYINT NOT NULL,password_hash VARCHAR(128) NOT NULL,
+ password_salt VARCHAR(32) NOT NULL,created_at VARCHAR(32) NOT NULL,updated_at VARCHAR(32) NOT NULL
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS account_elders (
+ account_id VARCHAR(80),elder_id VARCHAR(80),PRIMARY KEY(account_id,elder_id),
+ FOREIGN KEY(account_id) REFERENCES accounts(id),FOREIGN KEY(elder_id) REFERENCES elders(id)
+) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS admin_sessions(token_hash VARCHAR(64) PRIMARY KEY,account_id VARCHAR(80) NOT NULL,expires_at VARCHAR(32) NOT NULL,FOREIGN KEY(account_id) REFERENCES accounts(id)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS mobile_sessions(digest VARCHAR(64) PRIMARY KEY,account_id VARCHAR(80) NOT NULL,expires VARCHAR(32) NOT NULL,FOREIGN KEY(account_id) REFERENCES accounts(id)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS admin_audit(id VARCHAR(80) PRIMARY KEY,actor_id VARCHAR(80) NOT NULL,action VARCHAR(80) NOT NULL,target_type VARCHAR(30) NOT NULL,target_id VARCHAR(80) NOT NULL,created_at VARCHAR(32) NOT NULL) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS measurements(
+ id VARCHAR(80) PRIMARY KEY,elder_id VARCHAR(80) NOT NULL,actor VARCHAR(80) NOT NULL,time VARCHAR(32) NOT NULL,
+ heart INT,systolic INT,diastolic INT,oxygen INT,temp DECIMAL(4,1),glucose DECIMAL(4,1),
+ FOREIGN KEY(elder_id) REFERENCES elders(id),FOREIGN KEY(actor) REFERENCES accounts(id)
+) ENGINE=InnoDB;
+CREATE OR REPLACE VIEW all_readings AS SELECT id,elder_id,time,heart,systolic,diastolic,oxygen,temp,glucose FROM measurements;
+CREATE TABLE IF NOT EXISTS med_plans(id VARCHAR(80) PRIMARY KEY,elder_id VARCHAR(80) NOT NULL,actor VARCHAR(80) NOT NULL,name VARCHAR(40) NOT NULL,dose VARCHAR(100) NOT NULL,times VARCHAR(60) NOT NULL,active TINYINT NOT NULL DEFAULT 1,FOREIGN KEY(elder_id) REFERENCES elders(id),FOREIGN KEY(actor) REFERENCES accounts(id)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS med_taken(plan_id VARCHAR(80),day VARCHAR(10),slot VARCHAR(5),actor VARCHAR(80) NOT NULL,PRIMARY KEY(plan_id,day,slot),FOREIGN KEY(plan_id) REFERENCES med_plans(id),FOREIGN KEY(actor) REFERENCES accounts(id)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS mobile_requests(account_id VARCHAR(80),elder_id VARCHAR(80),request_key VARCHAR(80),route VARCHAR(30) NOT NULL,fingerprint VARCHAR(64) NOT NULL,PRIMARY KEY(account_id,elder_id,request_key),FOREIGN KEY(account_id) REFERENCES accounts(id),FOREIGN KEY(elder_id) REFERENCES elders(id)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS recipes(id VARCHAR(80) PRIMARY KEY,title VARCHAR(80) NOT NULL,tags VARCHAR(120) NOT NULL,breakfast VARCHAR(500) NOT NULL,lunch VARCHAR(500) NOT NULL,dinner VARCHAR(500) NOT NULL,note VARCHAR(500) NOT NULL,published TINYINT NOT NULL DEFAULT 0,updated_at VARCHAR(32) NOT NULL) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS assistant_drafts(id VARCHAR(80) PRIMARY KEY,account_id VARCHAR(80) NOT NULL,elder_id VARCHAR(80) NOT NULL,payload TEXT NOT NULL,created_at VARCHAR(32) NOT NULL,expires_at VARCHAR(32) NOT NULL,confirmed_at VARCHAR(32),FOREIGN KEY(account_id) REFERENCES accounts(id),FOREIGN KEY(elder_id) REFERENCES elders(id)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS assistant_messages(seq BIGINT PRIMARY KEY AUTO_INCREMENT,id VARCHAR(80) NOT NULL UNIQUE,account_id VARCHAR(80) NOT NULL,elder_id VARCHAR(80) NOT NULL,role VARCHAR(16) NOT NULL,content MEDIUMTEXT NOT NULL,created_at VARCHAR(32) NOT NULL,INDEX assistant_messages_scope(account_id,elder_id,seq),FOREIGN KEY(account_id) REFERENCES accounts(id),FOREIGN KEY(elder_id) REFERENCES elders(id)) ENGINE=InnoDB;
+CREATE TABLE IF NOT EXISTS family_invites(
+ code_hash VARCHAR(64) PRIMARY KEY,elder_id VARCHAR(80) NOT NULL,issuer_id VARCHAR(80) NOT NULL,
+ created_at VARCHAR(32) NOT NULL,expires_at VARCHAR(32) NOT NULL,used_by VARCHAR(80),used_at VARCHAR(32),
+ INDEX family_invites_elder(elder_id),FOREIGN KEY(elder_id) REFERENCES elders(id),
+ FOREIGN KEY(issuer_id) REFERENCES accounts(id),FOREIGN KEY(used_by) REFERENCES accounts(id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS recipe_articles(
+ recipe_id VARCHAR(80) PRIMARY KEY, category VARCHAR(20) NOT NULL,
+ article TEXT NOT NULL, source VARCHAR(500) NOT NULL,
+ FOREIGN KEY(recipe_id) REFERENCES recipes(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS recipe_covers (
+ recipe_id VARCHAR(80) PRIMARY KEY, cover VARCHAR(24) NOT NULL,
+ FOREIGN KEY(recipe_id) REFERENCES recipes(id) ON DELETE CASCADE
+) ENGINE=InnoDB;

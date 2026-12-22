@@ -1,0 +1,92 @@
+body,.admin-login,.admin-app{
+  background:radial-gradient(ellipse at 12% 20%,#cfe9ddaa,transparent 50%),radial-gradient(ellipse at 88% 80%,#f6e8ceab,transparent 50%),linear-gradient(120deg,#eff5f2,#f9faf7 55%,#edf6f3);
+  background-attachment:fixed
+}
+.admin-app .main,.admin-app .content{background:transparent}
+.admin-app .topbar{background:#ffffff75;backdrop-filter:blur(20px);border-bottom:1px solid #fff}
+.admin-app .panel,.admin-login .login-card,.tiles button,.admin-app .modal{
+  background:linear-gradient(140deg,#ffffffed,#ffffffaa 58%,#f7fffcce);border:1px solid #fff;
+  box-shadow:inset 0 1px 1px #fff,0 16px 44px -24px #244d4445,0 0 0 1px #4675630d;
+  backdrop-filter:blur(24px) saturate(135%);border-radius:26px
+}
+.admin-app .modal{background:#f9fdfaef}
+.admin-app .sidebar{background:#ffffff9e!important}
+.admin-app .nav-item{padding:12px 14px;gap:12px;border-radius:22px;font-weight:700}
+.admin-app .nav-item svg,.pulse h3 svg,.tiles button>svg:first-child{padding:7px;width:36px;height:36px;border-radius:50%;background:#e2f1eb;color:#276356;flex:none}
+.admin-app .nav-item.active,.period button[aria-pressed=true]{background:#213f37;color:white;box-shadow:0 5px 16px #204c3726}
+.admin-app .nav-item.active svg{color:#fff;background:#ffffff26}
+.pulse,.usage{display:grid;gap:20px;min-width:0}
+.tiles,.insights{display:grid;gap:20px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.insights{grid-template-columns:minmax(0,1.5fr) minmax(306px,1fr)}
+.tiles button{display:flex;gap:14px;align-items:center;padding:22px;text-align:left;color:#31594f;transition:transform .25s}
+.tiles button:hover{transform:translateY(-3px)}
+.tiles button svg:last-child{margin-left:auto;align-self:flex-start}
+.tiles button span{font-size:14px;white-space:nowrap}
+.tiles b{display:block;font-size:32px;color:#18352e;line-height:1.25}
+.pulse .panel{padding:26px;min-width:0;margin:0}
+.pulse header,.pulse h3,.period,.latest button{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.pulse header{justify-content:space-between}
+.pulse h3{font-size:20px;margin:0}
+.pulse p{font-size:13px;margin:10px 0 0;color:#526b64}
+.period{padding:4px;border-radius:26px;background:#fff;gap:2px}
+.period button,.latest button{font-size:13px;padding:8px 12px;border:0;border-radius:24px;color:#345b50;background:transparent}
+.usage{gap:12px}
+.usage p{margin:0}
+.feature{display:grid;grid-template-columns:24px 1fr auto;gap:6px 10px;align-items:center;font-size:14px;color:#31594f}
+.feature progress{grid-column:2/4;width:100%;height:7px;border:0;border-radius:7px;overflow:hidden;accent-color:#377763}
+progress::-webkit-progress-bar{background:#deebe6}
+progress::-webkit-progress-value{background:linear-gradient(90deg,#458874,#71b8a1);border-radius:7px}
+.growth{display:flex;flex-direction:column}
+.bars{margin:40px 12px 30px;display:grid;grid-template-columns:repeat(var(--days),minmax(0,1fr));flex:1;min-height:195px;background:repeating-linear-gradient(to top,#4675631c 0 1px,transparent 1px 20%)}
+.bars>div{display:flex;align-items:flex-end;justify-content:center;position:relative}
+.bars>div>div{background:linear-gradient(#64b79c,#317363);width:60%;max-width:38px;border-radius:12px 12px 3px 3px;position:relative}
+.bars small,.bars b{position:absolute;font-size:12px;left:50%;transform:translateX(-50%);white-space:nowrap}
+.bars small{bottom:-25px;color:#49665e}
+.bars b{top:-24px}
+.latest>div{display:grid;grid-template-columns:1fr 1fr .55fr auto;padding:14px 0;gap:12px;border-bottom:1px solid #4c72661a;font-size:14px;overflow-wrap:anywhere}
+.identities{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0;max-width:360px;max-height:140px;overflow:auto;white-space:normal}
+.identities span{border-radius:9px;background:#e5f3ed;color:#28564a;padding:4px 8px;font-size:13px;overflow-wrap:anywhere}
+.audience{font-size:14px;margin:14px 0}
+@media(max-width:1180px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.tiles button{padding:15px}}
+@media(max-width:1000px){.insights{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.pulse .panel{padding:16px}.tiles,.pulse{gap:12px}.tiles button{gap:7px;padding:12px}.tiles button svg:last-child{display:none}.latest>div{grid-template-columns:1fr 1fr}.period button{padding:8px}.tiles button span{font-size:12px}.bars small{font-size:10px}}
+
+.posts-tools{display:flex;flex-wrap:wrap;gap:12px}
+.posts-tools .searchbox{flex:1;min-width:210px}
+.posts{display:grid;gap:18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,375px),1fr));align-items:start}
+.posts .post{margin:0;padding:24px;min-width:0;overflow-wrap:anywhere}
+.post header,.post header>span{display:flex;align-items:center;gap:8px;color:#28604e;flex-wrap:wrap}
+.post header small{margin-left:auto;color:#566960}
+.post h3{font-size:22px;margin:16px 0 8px;line-height:1.45}
+.post p{line-height:1.8;white-space:pre-wrap;margin:10px 0}
+.post .summary{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.post:has(details[open]) .summary{display:none}
+.post summary{cursor:pointer;color:#246351;font-weight:700;padding:10px 0}
+.post dt{font-weight:800;margin-top:8px}
+.post dd{margin:0}
+.modal textarea[rows="7"]{min-height:175px;resize:vertical;line-height:1.7}
+
+.guide-cover,.cover-select img,.plain-cover{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:16px;background:#eff5f1}
+.guide-cover{margin:15px 0}
+.cover-select{border:0;padding:0;margin:0;min-width:0}
+.cover-select legend{font-weight:700;margin-bottom:9px}
+.cover-select>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:8px}
+.cover-select button{background:white;color:#31594f;font-size:13px;border:2px solid transparent;padding:4px 4px 6px;border-radius:14px}
+.cover-select button[aria-pressed=true]{border-color:#286653;background:#e3f3ed;font-weight:bold}
+.cover-select img,.plain-cover{border-radius:9px;margin-bottom:5px}
+.plain-cover{display:grid;place-items:center;font-size:24px}
+
+/* Let the page gradient show through while keeping text and focus visible. */
+.admin-app .sidebar,.admin-app .toolbar,.admin-app .admin-filter,.admin-app .table-scroll,.admin-app .period,.admin-app .cover-select {
+  background:linear-gradient(130deg,#ffffffed,#f4fffcad 55%,#fffaf0cd);
+  border:1px solid #ffffffed;
+  box-shadow:inset 0 1px 0 white,0 12px 36px -26px #20493f59;
+  backdrop-filter:blur(20px) saturate(135%);
+}
+.admin-app :is(.toolbar,.admin-filter,.period,.cover-select){border-radius:22px;padding:12px}
+.admin-app .table-scroll{border-radius:18px}
+.admin-app .table-scroll tbody tr:hover{background:#dcefe9d9}
+.admin-app .topbar{backdrop-filter:blur(28px) saturate(150%)}
+@media (prefers-reduced-transparency:reduce),(forced-colors:active){
+  .admin-app :is(.panel,.toolbar,.admin-filter,.sidebar,.period,.cover-select,.table-scroll,.modal,.topbar),.tiles button,.admin-login .login-card{background:white;backdrop-filter:none}
+}
